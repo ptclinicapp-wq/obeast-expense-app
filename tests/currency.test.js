@@ -4,6 +4,40 @@ const F = require('../finance-core.js');
 
 const expense = {type:'expense',amount:1000,shares:{Pao:500,Tim:500},paid:{Pao:1000,Tim:0}};
 
+test('JPY to USD preserves the selected pair and converts accounting with an unrounded cross rate', () => {
+  const config=F.conversionConfig({currency:'JPY',targetCurrency:'USD',exchangeRateToTarget:0.0067,targetRateToTHB:35});
+  const tx=F.convertTransaction(expense,'JPY',config.exchangeRateToTHB,config);
+  assert.equal(tx.fx.targetAmount,6.7);
+  assert.equal(tx.amount,234.5);
+  assert.equal(F.debtDeltaPao(tx),117.25);
+  assert.equal(F.validFx(JSON.parse(JSON.stringify(tx))),true);
+  assert.equal(F.validFx({...tx,fx:{...tx.fx,targetAmount:7}}),false);
+  assert.equal(F.validFx({...tx,fx:{...tx.fx,exchangeRateToTarget:.007}}),false);
+  const small=F.convertTransaction({...expense,amount:1,shares:{Pao:1,Tim:0},paid:{Pao:1,Tim:0}},'JPY',config.exchangeRateToTHB,config);
+  assert.equal(small.fx.targetAmount,.01);
+  assert.equal(small.amount,.23); // Do not round .0067 USD before multiplying by 35.
+});
+
+test('THB source retains its exact baht value and same-currency pairs use rate one', () => {
+  const config=F.conversionConfig({currency:'THB',targetCurrency:'JPY',exchangeRateToTarget:4});
+  assert.equal(config.targetRateToTHB,.25);
+  const tx=F.convertTransaction(expense,'THB',1,config);
+  assert.equal(tx.amount,1000);
+  assert.equal(tx.fx.targetAmount,4000);
+  assert.equal(F.validFx(tx),true);
+  assert.equal(F.conversionConfig({currency:'USD',targetCurrency:'USD',exchangeRateToTarget:99,targetRateToTHB:35}).exchangeRateToTarget,1);
+});
+
+test('cross-currency config requires all rates and correction retains its destination snapshot', () => {
+  for (const rate of [undefined,'',0,-1,Infinity]) assert.throws(()=>F.conversionConfig({currency:'JPY',targetCurrency:'USD',exchangeRateToTarget:.0067,targetRateToTHB:rate}));
+  const config=F.conversionConfig({currency:'JPY',targetCurrency:'USD',exchangeRateToTarget:.0067,targetRateToTHB:35});
+  const state={transactions:[{...expense,projectId:'p'}],recurring:[]};
+  const result=F.correctProjectCurrency(state,'p','JPY',config.exchangeRateToTHB,config);
+  assert.equal(result.transactions[0].fx.targetCurrency,'USD');
+  assert.equal(result.transactions[0].fx.targetAmount,6.7);
+  assert.equal(result.transactions[0].amount,234.5);
+});
+
 test('unit correction preserves original numbers and updates THB, shares, schedules exactly once', () => {
   const old={...expense,id:'old',projectId:'trip'};
   const already=F.convertTransaction({...old,id:'already'},'JPY',0.24);

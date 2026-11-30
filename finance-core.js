@@ -8,6 +8,21 @@
   const USERS = ['Pao', 'Tim'];
   const CURRENCIES = ['THB','JPY','USD','EUR','GBP','KRW','CNY','SGD','HKD','TWD'];
 
+  function conversionConfig(input = {}) {
+    const currency = input.currency || 'THB', targetCurrency = input.targetCurrency || 'THB';
+    if (!CURRENCIES.includes(currency) || !CURRENCIES.includes(targetCurrency)) throw new Error('สกุลเงินไม่ถูกต้อง');
+    const positive = value => {
+      const rate = Number(value);
+      if (!Number.isFinite(rate) || rate <= 0) throw new Error('กรอกเรทมากกว่า 0 ให้ครบ');
+      return rate;
+    };
+    const exchangeRateToTarget = currency === targetCurrency ? 1 : positive(input.exchangeRateToTarget ?? (targetCurrency === 'THB' ? input.exchangeRateToTHB : undefined));
+    const targetRateToTHB = targetCurrency === 'THB' ? 1 : currency === 'THB' ? 1/exchangeRateToTarget : positive(input.targetRateToTHB ?? (currency === targetCurrency ? input.exchangeRateToTHB : undefined));
+    const exchangeRateToTHB = currency === 'THB' ? 1 : exchangeRateToTarget * targetRateToTHB;
+    if (!Number.isFinite(exchangeRateToTHB) || exchangeRateToTHB <= 0 || !Number.isFinite(targetRateToTHB)) throw new Error('เรทเกินขนาดที่รองรับ');
+    return {currency,targetCurrency,exchangeRateToTarget,targetRateToTHB,exchangeRateToTHB};
+  }
+
   function currencyBreakdown(transactions) {
     const cents = {}, total = transactions.reduce((sum,tx) => {
       const currency = tx.fx?.currency || 'THB';
@@ -23,16 +38,16 @@
 
   // Explicit unit correction: the saved number was foreign currency, not THB.
   // Build a new state first so one invalid amount cannot partially convert a ledger.
-  function correctProjectCurrency(state, projectId, currency, rate) {
+  function correctProjectCurrency(state, projectId, currency, rate, conversion) {
     rate = exchangeRate(currency,rate);
     if (currency === 'THB') throw new Error('เลือกสกุลเงินที่ถูกต้องก่อนแก้หน่วยรายการเดิม');
-    const transactions = state.transactions.map(tx => canCorrectCurrency(tx,projectId) ? convertTransaction(tx,currency,rate) : tx);
+    const transactions = state.transactions.map(tx => canCorrectCurrency(tx,projectId) ? convertTransaction(tx,currency,rate,conversion) : tx);
     const recurring = state.recurring.map(rec => {
       if (!canCorrectCurrency(rec.template,projectId)) return rec;
-      const result = {...rec,template:convertTransaction(rec.template,currency,rate)};
+      const result = {...rec,template:convertTransaction(rec.template,currency,rate,conversion)};
       if (rec.kind === 'installment') {
         const source = normalizeTransaction({type:'expense',amount:rec.installmentTotalAmount,shares:rec.installmentTotalShares || rec.installmentTotalSplit,paid:rec.installmentTotalPaid});
-        const converted = convertTransaction(source,currency,rate);
+        const converted = convertTransaction(source,currency,rate,conversion);
         result.fxInstallment = {currency,amount:source.amount,shares:{...source.shares},paid:{...source.paid}};
         result.installmentTotalAmount = converted.amount;
         result.installmentTotalShares = {...converted.shares};
@@ -52,10 +67,12 @@
   }
 
   // Accounting fields always remain THB. fx is the immutable source at booking.
-  function convertTransaction(input, currency = 'THB', rate) {
+  function convertTransaction(input, currency = 'THB', rate, conversion) {
     const tx = normalizeTransaction({...input,fx:undefined});
+    const config = conversion ? conversionConfig({...conversion,currency}) : null;
+    if (config) rate = config.exchangeRateToTHB;
     rate = exchangeRate(currency,rate);
-    if (!['expense','income'].includes(tx.type) || currency === 'THB') { delete tx.fx; return tx; }
+    if (!['expense','income'].includes(tx.type) || (currency === 'THB' && (!config || config.targetCurrency === 'THB'))) { delete tx.fx; return tx; }
     const cents = Math.round(tx.amount * rate * 100);
     if (!Number.isSafeInteger(cents) || cents <= 0) throw new Error('ยอดแปลงต้องไม่น้อยกว่า 0.01 บาท และไม่เกินขนาดที่รองรับ');
     const convertPair = value => {
@@ -63,6 +80,11 @@
       return {Pao:fromCents(pao),Tim:fromCents(cents-pao)};
     };
     const fx = {currency,exchangeRateToTHB:rate,amount:tx.amount,shares:{...tx.shares}};
+    if (config) {
+      const targetCents = Math.round(tx.amount * config.exchangeRateToTarget * 100);
+      if (!Number.isSafeInteger(targetCents)) throw new Error('ยอดปลายทางเกินขนาดที่รองรับ');
+      Object.assign(fx,config,{targetAmount:fromCents(targetCents)});
+    }
     if (tx.type === 'expense') fx.paid = {...tx.paid};
     tx.amount = fromCents(cents);
     tx.shares = convertPair(fx.shares);
@@ -79,8 +101,9 @@
     if (!tx.fx) return true;
     try {
       const fx = tx.fx;
-      if (!['expense','income'].includes(tx.type) || fx.currency === 'THB' || !Number.isFinite(fx.exchangeRateToTHB) || fx.exchangeRateToTHB <= 0 || !Number.isFinite(fx.amount) || fx.amount <= 0 || !validPair(fx.shares,fx.amount) || (tx.type === 'expense' && !validPair(fx.paid,fx.amount))) return false;
-      const converted = convertTransaction(sourceTransaction(tx),fx.currency,fx.exchangeRateToTHB);
+      if (!['expense','income'].includes(tx.type) || (fx.currency === 'THB' && (!fx.targetCurrency || fx.targetCurrency === 'THB')) || !Number.isFinite(fx.exchangeRateToTHB) || fx.exchangeRateToTHB <= 0 || !Number.isFinite(fx.amount) || fx.amount <= 0 || !validPair(fx.shares,fx.amount) || (tx.type === 'expense' && !validPair(fx.paid,fx.amount))) return false;
+      const converted = convertTransaction(sourceTransaction(tx),fx.currency,fx.exchangeRateToTHB,fx.targetCurrency ? fx : undefined);
+      if (fx.targetCurrency && (!Number.isFinite(fx.targetAmount) || converted.fx.targetAmount !== fx.targetAmount || converted.fx.exchangeRateToTHB !== fx.exchangeRateToTHB || converted.fx.exchangeRateToTarget !== fx.exchangeRateToTarget || converted.fx.targetRateToTHB !== fx.targetRateToTHB)) return false;
       return toCents(converted.amount) === toCents(tx.amount) && USERS.every(user => toCents(converted.shares[user]) === toCents(tx.shares[user]) && (tx.type !== 'expense' || toCents(converted.paid[user]) === toCents(tx.paid[user])));
     } catch (_) { return false; }
   }
@@ -281,6 +304,7 @@
 
   return {
     CURRENCIES,
+    conversionConfig,
     currencyBreakdown,
     canCorrectCurrency,
     correctProjectCurrency,

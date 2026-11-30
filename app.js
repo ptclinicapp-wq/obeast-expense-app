@@ -1418,7 +1418,7 @@ function cleanProject(value = {}) {
   const shares = rawShares && Number.isFinite(Number(rawShares.Pao)) && Number.isFinite(Number(rawShares.Tim))
     ? {Pao:Math.max(0,num(rawShares.Pao)),Tim:Math.max(0,num(rawShares.Tim))}
     : null;
-  return {...project,currency:project.currency || 'THB',exchangeRateToTHB:FinanceCore.exchangeRate(project.currency || 'THB',project.exchangeRateToTHB ?? ((project.currency || 'THB') === 'THB' ? 1 : null)),budget:total,budgetTotal:total,budgetShares:shares};
+  return {...project,...FinanceCore.conversionConfig(project),budget:total,budgetTotal:total,budgetShares:shares};
 }
 
 function cleanRecurring(value = {}) {
@@ -1807,7 +1807,7 @@ function installmentPayment(rec, number) {
   if (rec.fxInstallment) {
     const source = rec.fxInstallment;
     const part = installmentPayment({...rec,fxInstallment:null,installmentTotalAmount:source.amount,installmentTotalShares:source.shares,installmentTotalPaid:source.paid},number);
-    return FinanceCore.convertTransaction({type:'expense',...part},source.currency,currentRate(rec.template));
+    return FinanceCore.convertTransaction({type:'expense',...part},source.currency,currentRate(rec.template),currentConversion(rec.template));
   }
   const total = FinanceCore.toCents(rec.installmentTotalAmount), regular = Math.floor(total/rec.totalInstallments);
   const before = regular*(number-1), after = number === rec.totalInstallments ? total : regular*number;
@@ -1863,7 +1863,7 @@ function saveTx() {
   tx = FinanceCore.normalizeTransaction(tx);
   const sourceTx = {...tx,fx:undefined};
   const bookingFx = entryExchange();
-  try { tx = FinanceCore.convertTransaction(sourceTx,bookingFx.currency,bookingFx.exchangeRateToTHB); } catch (error) { return fieldError('amount',error.message); }
+  try { tx = FinanceCore.convertTransaction(sourceTx,bookingFx.currency,bookingFx.exchangeRateToTHB,bookingFx); } catch (error) { return fieldError('amount',error.message); }
   if (existing && FinanceCore.toCents(FinanceCore.debtDeltaPao(existing)) !== FinanceCore.toCents(FinanceCore.debtDeltaPao(tx))) {
     const before = debtFor(), after = FinanceCore.fromCents(FinanceCore.toCents(before)-FinanceCore.toCents(FinanceCore.debtDeltaPao(existing))+FinanceCore.toCents(FinanceCore.debtDeltaPao(tx)));
     if (!confirm(`การแก้ไขนี้จะเปลี่ยนยอดค้างสุทธิจาก ${money(Math.abs(before))} เป็น ${money(Math.abs(after))} ยืนยันแก้ไข?`)) return;
@@ -1878,7 +1878,7 @@ function saveTx() {
       recurring = {id:id(),kind:'installment',enabled:true,frequency:'monthly',nextRun:date.toISOString(),dayOfMonth:Number($('installmentDay').value),totalInstallments:quote.count,completedInstallments:0,installmentTotalAmount:quote.total,installmentTotalShares:multiplyPair(tx.shares),installmentTotalPaid:multiplyPair(tx.paid),template:{...tx,id:null,datetime:null,recurringId:null,recurringGenerated:false}};
       if (tx.fx) {
         recurring.fxInstallment = {currency:tx.fx.currency,amount:quote.total,shares:multiplyPair(sourceTx.shares),paid:multiplyPair(sourceTx.paid)};
-        const totalTx = FinanceCore.convertTransaction({...sourceTx,amount:quote.total,shares:recurring.fxInstallment.shares,paid:recurring.fxInstallment.paid},tx.fx.currency,tx.fx.exchangeRateToTHB);
+        const totalTx = FinanceCore.convertTransaction({...sourceTx,amount:quote.total,shares:recurring.fxInstallment.shares,paid:recurring.fxInstallment.paid},tx.fx.currency,tx.fx.exchangeRateToTHB,tx.fx);
         recurring.installmentTotalAmount = totalTx.amount; recurring.installmentTotalShares = totalTx.shares; recurring.installmentTotalPaid = totalTx.paid;
       }
       recurring.installmentTotalSplit = {...recurring.installmentTotalShares};
@@ -2293,9 +2293,16 @@ function editProject(projectId) {
 }
 
 function updateProjectPreview() {
-  const name = $('projectNameInput')?.value.trim() || 'ทริปพักผ่อน', icon = $('projectIconInput')?.value || '✈️', total = Number($('projectBudgetInput')?.value || 0), pao = Number($('projectBudgetPaoInput')?.value || 0), tim = Number($('projectBudgetTimInput')?.value || 0);
-  const currency = $('projectCurrencyInput').value, rate = Number($('projectRateInput').value);
-  $('projectPreviewName').textContent = `${icon} ${name}`; $('projectPreviewBudget').textContent = `งบรวม ${currencyMoney(total,currency)} · ${who('Pao')} ${currencyMoney(pao,currency)} · ${who('Tim')} ${currencyMoney(tim,currency)}${currency !== 'THB' && rate > 0 ? ' ≈ '+money(total*rate) : ''} · ${statusLabel($('projectStatusInput')?.value || 'Planning')}`;
+  const name = $('projectNameInput')?.value.trim() || 'ทริปพักผ่อน', icon = $('projectIconInput')?.value || '✈️';
+  const total = Number($('projectBudgetInput')?.value || 0), currency = $('projectCurrencyInput').value;
+  $('projectPreviewName').textContent = `${icon} ${name}`;
+  $('projectPreviewBudget').textContent = `งบต้นทาง ${currencyMoney(total,currency)} · ${statusLabel($('projectStatusInput')?.value || 'Planning')}`;
+  try {
+    const conversion = projectDraftConversion();
+    clearFieldError('projectRateInput'); clearFieldError('projectTargetRateInput');
+    $('projectConversionPreview').textContent = conversionDescription(conversion,total || 1000);
+    $('projectPreviewBudget').textContent += ' · หลังแปลง '+currencyMoney(total*conversion.exchangeRateToTarget,conversion.targetCurrency)+' · ยอดบัญชี '+money(total*conversion.exchangeRateToTHB);
+  } catch (error) { $('projectConversionPreview').textContent = `กรอกเรท ${currency} → ${$('projectTargetCurrencyInput').value} ให้ครบ`; }
   updateProjectCorrectionPreview();
 }
 
@@ -2303,8 +2310,12 @@ function saveProjectModal() {
   clearFieldErrors($('projectModal'));
   const name = $('projectNameInput').value.trim(), total = parseMoney($('projectBudgetInput').value || '0');
   const currency = $('projectCurrencyInput').value;
-  let exchangeRateToTHB;
-  try { exchangeRateToTHB = FinanceCore.exchangeRate(currency,$('projectRateInput').value); } catch (error) { return fieldError('projectRateInput',error.message); }
+  let conversion;
+  try { conversion = projectDraftConversion(); } catch (error) {
+    const missingTarget = !$('projectTargetRateField').hidden && Number($('projectRateInput').value) > 0 && !(Number($('projectTargetRateInput').value) > 0);
+    return fieldError(missingTarget ? 'projectTargetRateInput' : 'projectRateInput',error.message);
+  }
+  const {exchangeRateToTHB} = conversion;
   if (!Number.isSafeInteger(Math.round(total * exchangeRateToTHB * 100))) return fieldError('projectBudgetInput','งบเกินขนาดที่รองรับ');
   let pao = $('projectBudgetPaoInput').value.trim() === '' ? null : parseMoney($('projectBudgetPaoInput').value), tim = $('projectBudgetTimInput').value.trim() === '' ? null : parseMoney($('projectBudgetTimInput').value);
   if (!name) return fieldError('projectNameInput','ใส่ชื่อโปรเจกต์');
@@ -2314,11 +2325,11 @@ function saveProjectModal() {
   if (pao !== null && tim === null) tim = FinanceCore.fromCents(FinanceCore.toCents(total)-FinanceCore.toCents(pao));
   if (tim !== null && pao === null) pao = FinanceCore.fromCents(FinanceCore.toCents(total)-FinanceCore.toCents(tim));
   if ((pao !== null || tim !== null) && (!Number.isFinite(pao) || !Number.isFinite(tim) || pao < 0 || tim < 0 || FinanceCore.toCents(pao)+FinanceCore.toCents(tim) !== FinanceCore.toCents(total))) return fieldError('projectBudgetPaoInput','งบของทั้งสองคนต้องรวมเท่ากับงบรวม');
-  const projectId = editingProjectId || id(), value = {id:projectId,name,currency,exchangeRateToTHB,budget:total,budgetTotal:total,budgetShares:pao === null ? null : {Pao:pao,Tim:tim},icon:$('projectIconInput').value || '▣',status:$('projectStatusInput').value || 'Planning'};
+  const projectId = editingProjectId || id(), value = {id:projectId,name,...conversion,budget:total,budgetTotal:total,budgetShares:pao === null ? null : {Pao:pao,Tim:tim},icon:$('projectIconInput').value || '▣',status:$('projectStatusInput').value || 'Planning'};
   const previous = clone(state);
   const correcting = editingProjectId && currency !== 'THB' && $('projectCorrectCurrency').checked;
   try {
-    let next = correcting ? FinanceCore.correctProjectCurrency(state,projectId,currency,exchangeRateToTHB) : {...state};
+    let next = correcting ? FinanceCore.correctProjectCurrency(state,projectId,currency,exchangeRateToTHB,conversion) : {...state};
     next.projects = editingProjectId ? state.projects.map(project => project.id === projectId ? {...project,...value} : project) : [...state.projects,value];
     if (correcting) localStorage.setItem(KEY+'_before_currency_correction',JSON.stringify({createdAt:new Date().toISOString(),state:previous}));
     state = next;
@@ -2403,7 +2414,7 @@ function openTx(txid) {
   else if (tx.type === 'saving') for (const allocation of FinanceCore.savingAllocations(tx)) fields.push([`${tx.direction === 'out' ? 'ถอนของ' : 'ออมของ'}${who(allocation.user)}`,`${money(allocation.amount)} · ${pocketById(allocation.pocketId)?.name || 'กระเป๋าเดิม'}`]);
   else fields.push(['คืนเงิน',`${who(tx.from)} → ${who(tx.to)}`]);
   const source = transactionSource(tx); if (source) fields.push(['ที่มา',source.label]);
-  if (tx.fx) fields.push(['ยอดต้นฉบับ',currencyMoney(tx.fx.amount,tx.fx.currency)],['เรทที่บันทึก',`1 ${tx.fx.currency} = ${tx.fx.exchangeRateToTHB} บาท`]);
+  if (tx.fx) fields.push(['ยอดต้นฉบับ',currencyMoney(tx.fx.amount,tx.fx.currency)],['การแปลงที่บันทึก',conversionDescription(tx.fx,tx.fx.amount)]);
   if (tx.projectId) fields.push(['โปรเจกต์',projectById(tx.projectId)?.name || 'โปรเจกต์เดิม']); if (tx.needsReview) fields.push(['สถานะ','รายการจากข้อมูลเดิม ควรตรวจสอบส่วนแบ่ง']);
   $('txDetailContent').innerHTML = `<dl class="tx-info">${fields.map(([name,value]) => `<div><dt>${esc(name)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`; $('txEditButton').hidden = tx.type === 'settlement'; $('txEditButton').setAttribute('aria-label','แก้ไข '+label); $('txDeleteButton').setAttribute('aria-label','ลบ '+label); openModal('txModal');
 }
@@ -2419,7 +2430,7 @@ function deleteTx(txid) {
 }
 
 function transactionExportRows() {
-  return [['datetime','type','gross_amount','category','payment','pao_share','tim_share','pao_paid','tim_paid','saving_direction','saving_allocations','project','settlement_from','settlement_to','needs_review','note','source_currency','exchange_rate_to_thb','source_amount','source_shares','source_paid'],...state.transactions.map(tx => { const shares = tx.type === 'expense' ? FinanceCore.expenseShares(tx) : tx.type === 'income' ? FinanceCore.incomeShares(tx) : {Pao:'',Tim:''}, paid = tx.type === 'expense' ? FinanceCore.expensePaid(tx) : {Pao:'',Tim:''}; return [tx.datetime,tx.type,tx.amount,tx.category || '',tx.payment || '',shares.Pao,shares.Tim,paid.Pao,paid.Tim,tx.direction || '',tx.type === 'saving' ? FinanceCore.savingAllocations(tx).map(item => `${item.user}:${item.amount}:${pocketById(item.pocketId)?.name || item.pocketId}`).join('|') : '',projectById(tx.projectId)?.name || '',tx.from || '',tx.to || '',tx.needsReview ? 'yes' : '',tx.note || '',tx.fx?.currency || 'THB',tx.fx?.exchangeRateToTHB || 1,tx.fx?.amount ?? tx.amount,JSON.stringify(tx.fx?.shares || shares),JSON.stringify(tx.fx?.paid || paid)]; })];
+  return [['datetime','type','gross_amount','category','payment','pao_share','tim_share','pao_paid','tim_paid','saving_direction','saving_allocations','project','settlement_from','settlement_to','needs_review','note','source_currency','exchange_rate_to_thb','source_amount','source_shares','source_paid','target_currency','exchange_rate_to_target','target_amount','target_rate_to_thb'],...state.transactions.map(tx => { const shares = tx.type === 'expense' ? FinanceCore.expenseShares(tx) : tx.type === 'income' ? FinanceCore.incomeShares(tx) : {Pao:'',Tim:''}, paid = tx.type === 'expense' ? FinanceCore.expensePaid(tx) : {Pao:'',Tim:''}; return [tx.datetime,tx.type,tx.amount,tx.category || '',tx.payment || '',shares.Pao,shares.Tim,paid.Pao,paid.Tim,tx.direction || '',tx.type === 'saving' ? FinanceCore.savingAllocations(tx).map(item => `${item.user}:${item.amount}:${pocketById(item.pocketId)?.name || item.pocketId}`).join('|') : '',projectById(tx.projectId)?.name || '',tx.from || '',tx.to || '',tx.needsReview ? 'yes' : '',tx.note || '',tx.fx?.currency || 'THB',tx.fx?.exchangeRateToTHB || 1,tx.fx?.amount ?? tx.amount,JSON.stringify(tx.fx?.shares || shares),JSON.stringify(tx.fx?.paid || paid),tx.fx?.targetCurrency || 'THB',tx.fx?.exchangeRateToTarget ?? tx.fx?.exchangeRateToTHB ?? 1,tx.fx?.targetAmount ?? tx.amount,tx.fx?.targetRateToTHB ?? 1]; })];
 }
 
 function excelRawData() {
@@ -2434,9 +2445,9 @@ function excelRawData() {
     const pocketOwners = [...new Set(allocations.map(item => pocketById(item.pocketId)?.owner).filter(Boolean))].map(who).join(', ');
     return [Number.isNaN(date.getTime()) ? tx.datetime : date,monthKey(tx.datetime),typeLabel(tx.type),tx.note || tx.category || typeLabel(tx.type),Number(tx.amount) || 0,tx.category || null,tx.payment || null,shares.Pao,shares.Tim,paid.Pao,paid.Tim,tx.type === 'saving' ? (tx.direction === 'out' ? 'ถอนออก' : 'ออมเข้า') : null,savingDetail || null,pocketOwners || null,projectById(tx.projectId)?.name || null,tx.from ? who(tx.from) : null,tx.to ? who(tx.to) : null,source?.label || 'บันทึกเอง',tx.installmentNumber || null,tx.installmentTotal || null,tx.needsReview ? 'ใช่' : 'ไม่',tx.note || null,tx.id || null,tx.recurringId || null];
   });
-  headers.push('สกุลเงินต้นฉบับ','เรทเป็นบาท','ยอดต้นฉบับ','ส่วนแบ่งต้นฉบับ','ยอดจ่ายต้นฉบับ');
+  headers.push('สกุลเงินต้นฉบับ','เรทเป็นบาท','ยอดต้นฉบับ','ส่วนแบ่งต้นฉบับ','ยอดจ่ายต้นฉบับ','สกุลเงินปลายทาง','เรทต้นทางเป็นปลายทาง','ยอดปลายทาง','เรทปลายทางเป็นบาท');
   const byId = new Map(state.transactions.map(tx => [tx.id,tx]));
-  for (const row of rows) { const tx = byId.get(row[22]); row.push(tx.fx?.currency || 'THB',tx.fx?.exchangeRateToTHB || 1,tx.fx?.amount ?? tx.amount,JSON.stringify(tx.fx?.shares || tx.shares || {}),JSON.stringify(tx.fx?.paid || tx.paid || {})); }
+  for (const row of rows) { const tx = byId.get(row[22]); row.push(tx.fx?.currency || 'THB',tx.fx?.exchangeRateToTHB || 1,tx.fx?.amount ?? tx.amount,JSON.stringify(tx.fx?.shares || tx.shares || {}),JSON.stringify(tx.fx?.paid || tx.paid || {}),tx.fx?.targetCurrency || 'THB',tx.fx?.exchangeRateToTarget ?? tx.fx?.exchangeRateToTHB ?? 1,tx.fx?.targetAmount ?? tx.amount,tx.fx?.targetRateToTHB ?? 1); }
   return {headers,rows};
 }
 
@@ -2514,8 +2525,8 @@ function addExcelRawData(workbook) {
     for (const column of ['E','H','I','J','K']) if (typeof sheet.getCell(`${column}${sheetRow}`).value === 'number') sheet.getCell(`${column}${sheetRow}`).numFmt = '"฿"#,##0.00;[Red]-"฿"#,##0.00';
     for (const column of ['S','T']) if (typeof sheet.getCell(`${column}${sheetRow}`).value === 'number') sheet.getCell(`${column}${sheetRow}`).numFmt = '0';
   });
-  sheet.autoFilter = {from:'A1',to:'AC1'};
-  const widths = [20,11,12,28,16,18,20,18,18,19,19,16,38,20,20,16,16,24,10,12,14,30,24,24,16,16,18,28,28];
+  sheet.autoFilter = {from:'A1',to:'AG1'};
+  const widths = [20,11,12,28,16,18,20,18,18,19,19,16,38,20,20,16,16,24,10,12,14,30,24,24,16,16,18,28,28,18,22,18,22];
   widths.forEach((width,index) => { sheet.getColumn(index+1).width = width; });
   sheet.pageSetup = {orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:.2,right:.2,top:.4,bottom:.4,header:.2,footer:.2}};
 }
@@ -2647,17 +2658,19 @@ function currencyMoney(amount,currency = 'THB') {
   return new Intl.NumberFormat('th-TH',{style:'currency',currency,minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(amount || 0));
 }
 function updateProjectCorrectionPreview() {
-  const currency = $('projectCurrencyInput').value, rate = Number($('projectRateInput').value);
+  const currency = $('projectCurrencyInput').value;
+  let conversion; try { conversion = projectDraftConversion(); } catch (_) {}
+  const rate = conversion?.exchangeRateToTHB;
   const transactions = state.transactions.filter(tx => FinanceCore.canCorrectCurrency(tx,editingProjectId));
   const recurring = state.recurring.filter(rec => FinanceCore.canCorrectCurrency(rec.template,editingProjectId));
   const available = !!editingProjectId && currency !== 'THB' && transactions.length + recurring.length > 0;
   $('projectCorrectionField').hidden = !available;
   if (!available) $('projectCorrectCurrency').checked = false;
   if (!available) return;
-  let message = `${transactions.length} รายการเดิม และ ${recurring.length} แผนประจำ · 1,000 ${currency} = ${rate > 0 ? money(1000*rate) : 'กรอกเรทก่อน'}`;
+  let message = `${transactions.length} รายการเดิม และ ${recurring.length} แผนประจำ · ${conversion ? conversionDescription(conversion,1000) : 'กรอกเรทก่อน'}`;
   if ($('projectCorrectCurrency').checked) {
     try {
-      const corrected = FinanceCore.correctProjectCurrency(state,editingProjectId,currency,rate);
+      const corrected = FinanceCore.correctProjectCurrency(state,editingProjectId,currency,rate,conversion);
       const before = transactions.reduce((sum,tx) => sum+FinanceCore.toCents(tx.amount),0)/100;
       const ids = new Set(transactions.map(tx => tx.id));
       const after = corrected.transactions.filter(tx => ids.has(tx.id)).reduce((sum,tx) => sum+FinanceCore.toCents(tx.amount),0)/100;
@@ -2667,48 +2680,67 @@ function updateProjectCorrectionPreview() {
   }
   $('projectCorrectionPreview').textContent = message;
 }
+function projectDraftConversion() {
+  return FinanceCore.conversionConfig({currency:$('projectCurrencyInput').value,targetCurrency:$('projectTargetCurrencyInput').value,exchangeRateToTarget:$('projectRateInput').value,targetRateToTHB:$('projectTargetRateInput').value});
+}
+function conversionDescription(value,amount) {
+  const fx = FinanceCore.conversionConfig(value);
+  return `กรอก ${currencyMoney(amount,fx.currency)} → ${currencyMoney(amount*fx.exchangeRateToTarget,fx.targetCurrency)} · เรท 1 ${fx.currency} = ${fx.exchangeRateToTarget} ${fx.targetCurrency}${fx.targetCurrency !== 'THB' ? ` · 1 ${fx.targetCurrency} = ${fx.targetRateToTHB} THB · ยอดบัญชี ${money(amount*fx.exchangeRateToTHB)}` : ''}`;
+}
 function setProjectCurrencyFields(project = {}) {
+  const conversion = FinanceCore.conversionConfig(project);
   $('projectCorrectCurrency').checked = false;
-  $('projectCurrencyInput').value = project.currency || 'THB';
+  $('projectCurrencyInput').value = conversion.currency;
   $('projectCurrencyInput').disabled = false;
-  $('projectRateInput').value = project.exchangeRateToTHB ?? 1;
+  $('projectTargetCurrencyInput').value = conversion.targetCurrency;
+  $('projectRateInput').value = conversion.exchangeRateToTarget;
+  $('projectTargetRateInput').value = conversion.targetRateToTHB;
   changeProjectCurrency(false);
 }
 function changeProjectCurrency(reset = true) {
-  const currency = $('projectCurrencyInput').value;
-  $('projectRateField').hidden = currency === 'THB';
-  $('projectRateInput').disabled = currency === 'THB';
-  if (currency === 'THB') $('projectRateInput').value = 1;
+  const currency = $('projectCurrencyInput').value, target = $('projectTargetCurrencyInput').value;
+  const same = currency === target;
+  $('projectRateField').hidden = false;
+  $('projectRateInput').disabled = same;
+  if (same) $('projectRateInput').value = 1;
   else if (reset) $('projectRateInput').value = '';
-  $('projectRateLabel').textContent = `1 ${currency} = กี่บาท (THB)`;
+  $('projectTargetRateField').hidden = target === 'THB' || currency === 'THB';
+  $('projectTargetRateInput').disabled = target === 'THB' || currency === 'THB';
+  if (target === 'THB') $('projectTargetRateInput').value = 1;
+  else if (reset) $('projectTargetRateInput').value = '';
+  $('projectRateLabel').textContent = `เรท: 1 ${currency} = กี่ ${target}`;
+  $('projectTargetRateLabel').textContent = `เรทสำหรับยอดรวม: 1 ${target} = กี่ THB (บาท)`;
   for (const [field,label] of [['projectBudgetInput','งบรวมโปรเจกต์'],['projectBudgetPaoInput',`งบส่วนของ${who('Pao')}`],['projectBudgetTimInput',`งบส่วนของ${who('Tim')}`]]) document.querySelector(`label[for="${field}"]`).textContent = `${label} (${currency})`;
   updateProjectPreview();
 }
+
 function entryExchange() {
   if (!['expense','income'].includes(form.type)) return {currency:'THB',exchangeRateToTHB:1};
   const existing = state.transactions.find(tx => tx.id === form.editId);
   const projectId = form.type === 'expense' ? $('project').value || null : form.projectContext || existing?.projectId || null;
   if (existing && existing.type === form.type && (existing.projectId || null) === projectId) return existing.fx || {currency:'THB',exchangeRateToTHB:1};
   const template = state.recurring.find(rec => rec.id === form.recurringEditId)?.template;
-  if (template && (template.projectId || null) === projectId) return {currency:template.fx?.currency || 'THB',exchangeRateToTHB:currentRate(template)};
+  if (template && (template.projectId || null) === projectId) return currentConversion(template);
   const project = projectById(projectId);
-  if (project) return {currency:project.currency || 'THB',exchangeRateToTHB:project.exchangeRateToTHB ?? 1};
+  if (project) return FinanceCore.conversionConfig(project);
   return {currency:'THB',exchangeRateToTHB:1};
 }
-function currentRate(tx) {
+function currentConversion(tx) {
   const project = projectById(tx.projectId);
-  return project && project.currency === tx.fx?.currency ? project.exchangeRateToTHB : tx.fx?.exchangeRateToTHB ?? 1;
+  return FinanceCore.conversionConfig(project && project.currency === (tx.fx?.currency || 'THB') ? project : tx.fx || {});
 }
+function currentRate(tx) { return currentConversion(tx).exchangeRateToTHB; }
 function rebookTransaction(tx) {
-  return tx.fx ? FinanceCore.convertTransaction(FinanceCore.sourceTransaction(tx),tx.fx.currency,currentRate(tx)) : {...tx};
+  return tx.fx ? FinanceCore.convertTransaction(FinanceCore.sourceTransaction(tx),tx.fx.currency,currentRate(tx),currentConversion(tx)) : {...tx};
 }
+
 function entryMoney(amount) { return currencyMoney(amount,entryExchange().currency); }
 function updateExchangePreview() {
   const fx = entryExchange(), amount = parseMoney($('amount').value) || 0;
   const label = form.installment && !form.editId ? ($('installmentBasis').value === 'total' ? 'ยอดรวมที่ต้องผ่อน' : 'ยอดผ่อนต่อเดือน') : form.monthly && !form.editId ? (form.type === 'income' ? 'รับเดือนละ' : 'จ่ายเดือนละ') : 'จำนวนเงิน';
   $('amountLabel').textContent = `${label} (${fx.currency === 'THB' ? 'บาท' : fx.currency})`;
-  $('entryExchangePreview').hidden = fx.currency === 'THB';
-  $('entryExchangePreview').textContent = `1 ${fx.currency} = ${fx.exchangeRateToTHB} บาท · ${entryMoney(amount)} = ${money(amount * fx.exchangeRateToTHB)} · ส่วนแบ่งและยอดจ่ายด้านล่างกรอกเป็น ${fx.currency}`;
+  $('entryExchangePreview').hidden = fx.currency === 'THB' && (!fx.targetCurrency || fx.targetCurrency === 'THB');
+  $('entryExchangePreview').textContent = conversionDescription(fx,amount)+` · ส่วนแบ่งและยอดจ่ายกรอกเป็น ${fx.currency}`;
 }
 function projectBudgetTHB(project,user = null) {
   return FinanceCore.fromCents(FinanceCore.toCents(Number(user ? project.budgetShares?.[user] || 0 : project.budgetTotal ?? project.budget ?? 0) * (project.exchangeRateToTHB ?? 1)));
@@ -2717,11 +2749,13 @@ function projectCurrencySummary(project) {
   const currency = project.currency || 'THB', budget = project.budgetTotal ?? project.budget ?? 0;
   const totals = FinanceCore.currencyBreakdown(state.transactions.filter(tx => tx.projectId === project.id && tx.type === 'expense'));
   const spent = Object.entries(totals.byCurrency).map(([unit,amount]) => currencyMoney(amount,unit)).join(' + ') || currencyMoney(0,currency);
-  return `งบ ${currencyMoney(budget,currency)} ≈ ${money(projectBudgetTHB(project))} · รายจ่ายต้นฉบับ ${spent} · รวม ${money(totals.amountTHB)} · คงเหลือ ${money(projectBudgetTHB(project)-totals.amountTHB)} · เรทสำหรับรายการใหม่ 1 ${currency} = ${project.exchangeRateToTHB ?? 1} บาท · รายการเก่าใช้สกุลเงินและเรทเดิม`;
+  return `งบ ${currencyMoney(budget,currency)} ≈ ${money(projectBudgetTHB(project))} · รายจ่ายต้นฉบับ ${spent} · รวม ${money(totals.amountTHB)} · คงเหลือ ${money(projectBudgetTHB(project)-totals.amountTHB)} · ${conversionDescription(project,1)} · รายการเก่าใช้สกุลเงินและเรทเดิม`;
 }
 
 function transactionMoney(tx) {
-  return tx.fx ? `${currencyMoney(tx.fx.amount,tx.fx.currency)} ≈ ${money(tx.amount)}` : money(Math.abs(tx.amount));
+  if (!tx.fx) return money(Math.abs(tx.amount));
+  const fx = tx.fx;
+  return `${currencyMoney(fx.amount,fx.currency)} → ${currencyMoney(fx.targetAmount ?? tx.amount,fx.targetCurrency || 'THB')}${fx.targetCurrency && fx.targetCurrency !== 'THB' ? ' ≈ '+money(tx.amount) : ''}`;
 }
 function syncEntryProjectLabel() {
   const label=$('entryProjectLabel'); if (!label) return;
