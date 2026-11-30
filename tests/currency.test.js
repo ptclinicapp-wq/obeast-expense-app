@@ -4,6 +4,29 @@ const F = require('../finance-core.js');
 
 const expense = {type:'expense',amount:1000,shares:{Pao:500,Tim:500},paid:{Pao:1000,Tim:0}};
 
+test('unit correction preserves original numbers and updates THB, shares, schedules exactly once', () => {
+  const old={...expense,id:'old',projectId:'trip'};
+  const already=F.convertTransaction({...old,id:'already'},'JPY',0.24);
+  const unrelated={...old,id:'other',projectId:'other'};
+  const saving={id:'saving',projectId:'trip',type:'saving',amount:1000,owner:'Pao'};
+  const settlement={id:'return',projectId:'trip',type:'settlement',amount:100,from:'Tim',to:'Pao'};
+  const state={transactions:[old,already,unrelated,saving,settlement],recurring:[{id:'monthly',template:old},{id:'installment',kind:'installment',template:old,installmentTotalAmount:3000,installmentTotalShares:{Pao:1500,Tim:1500},installmentTotalPaid:{Pao:3000,Tim:0},totalInstallments:3,completedInstallments:1}]};
+  const original=JSON.stringify(state);
+  const result=F.correctProjectCurrency(state,'trip','JPY',0.23);
+  assert.equal(result.transactions[0].fx.amount,1000);
+  assert.equal(result.transactions[0].amount,230);
+  assert.equal(F.debtDeltaPao(result.transactions[0]),115);
+  assert.deepEqual(result.transactions.slice(1),state.transactions.slice(1));
+  assert.equal(result.recurring[0].template.amount,230);
+  assert.equal(result.recurring[1].installmentTotalAmount,690);
+  assert.equal(result.recurring[1].fxInstallment.amount,3000);
+  assert.equal(result.recurring[1].completedInstallments,1);
+  assert.equal(JSON.stringify(state),original);
+  assert.deepEqual(F.correctProjectCurrency(result,'trip','JPY',0.23),result);
+  assert.throws(()=>F.correctProjectCurrency(state,'trip','JPY',0));
+  assert.equal(JSON.stringify(state),original);
+});
+
 test('projects with multiple historical currencies reconcile without reinterpreting old amounts', () => {
   const yen = F.convertTransaction(expense,'JPY',0.23);
   const usd = F.convertTransaction({...expense,amount:10,shares:{Pao:5,Tim:5},paid:{Pao:10,Tim:0}},'USD',35);

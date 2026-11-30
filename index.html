@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 <title>Pao & Tim Money</title>
-<link rel="stylesheet" href="./styles.css?v=20261130-project-currency-edit">
+<link rel="stylesheet" href="./styles.css?v=20261130-currency-correction">
 </head>
 <body>
 <div class="app">
@@ -220,7 +220,12 @@
       <div class="field" id="projectRateField">
         <label for="projectRateInput" id="projectRateLabel">1 หน่วย = กี่บาท</label>
         <input id="projectRateInput" class="input" inputmode="decimal" placeholder="เช่น 0.23" oninput="updateProjectPreview()">
-        <small class="muted">เรทใหม่ใช้กับรายการใหม่เท่านั้น รายการเก่าเก็บเรทเดิม</small>
+        <small class="muted">เรทใหม่ใช้กับรายการใหม่ หรือรายการเดิมที่เลือกแก้หน่วยด้านล่าง</small>
+      </div>
+      <div class="field full" id="projectCorrectionField" hidden>
+        <label><input type="checkbox" id="projectCorrectCurrency" onchange="updateProjectPreview()"> แก้หน่วยรายการเดิมที่บันทึกเป็นบาทผิด</label>
+        <small class="muted">ตัวเลขเดิมคือสกุลที่เลือก เช่น 1,000 เดิมคือ 1,000 เยน ไม่ใช่ 1,000 บาท ใช้กับรายรับ รายจ่าย และแผนประจำที่ยังเป็นบาทใน Project นี้เท่านั้น เงินเก็บและการคืนเงินคงเดิม</small>
+        <p id="projectCorrectionPreview" class="muted" aria-live="polite"></p>
       </div>
       <div class="field">
         <label for="projectBudgetInput">งบรวมโปรเจกต์</label>
@@ -312,6 +317,6 @@
 <div id="restoreModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="restoreTitle" aria-hidden="true"><div class="modalcard" tabindex="-1"><h2 id="restoreTitle">ตรวจสอบก่อนกู้คืน</h2><p id="restoreFileName" class="muted"></p><div id="restoreComparison"></div><p class="restore-warning">ข้อมูลในไฟล์จะแทนที่รายการและการตั้งค่าปัจจุบันทั้งหมด แอปจะเก็บสำเนาก่อนแทนที่ไว้ให้ย้อนกลับได้</p><div id="restoreError" class="inline-error" role="alert" hidden></div><div class="actions"><button class="btn" onclick="cancelRestore()">ยกเลิก</button><button class="primary" id="confirmRestoreButton" onclick="confirmRestore()">แทนที่ด้วยข้อมูลนี้</button></div></div></div>
 <div id="txModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="txModalTitle" aria-hidden="true"><div class="modalcard" tabindex="-1"><div class="sect"><h2 id="txModalTitle">รายละเอียดรายการ</h2><button class="btn" onclick="closeModal('txModal')" aria-label="ปิดรายละเอียดรายการ">ปิด</button></div><div id="txDetailContent"></div><div class="actions"><button id="txDeleteButton" class="danger" onclick="deleteTx(detailTxId)">ลบรายการ</button><button id="txEditButton" class="primary" onclick="editFromDetail()">แก้ไขรายการ</button></div></div></div>
 <script src="./vendor/exceljs.min.js?v=4.4.0" defer></script>
-<script src="./finance-core.js?v=20261130-project-currency-edit" defer></script>
-<script src="./app.js?v=20261130-project-currency-edit" defer></script>
+<script src="./finance-core.js?v=20261130-currency-correction" defer></script>
+<script src="./app.js?v=20261130-currency-correction" defer></script>
 </body></html>

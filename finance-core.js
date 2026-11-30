@@ -17,6 +17,33 @@
     return {amountTHB:fromCents(total),byCurrency:Object.fromEntries(Object.entries(cents).map(([currency,value]) => [currency,fromCents(value)]))};
   }
 
+  function canCorrectCurrency(tx, projectId) {
+    return tx.projectId === projectId && !tx.fx && ['expense','income'].includes(tx.type);
+  }
+
+  // Explicit unit correction: the saved number was foreign currency, not THB.
+  // Build a new state first so one invalid amount cannot partially convert a ledger.
+  function correctProjectCurrency(state, projectId, currency, rate) {
+    rate = exchangeRate(currency,rate);
+    if (currency === 'THB') throw new Error('เลือกสกุลเงินที่ถูกต้องก่อนแก้หน่วยรายการเดิม');
+    const transactions = state.transactions.map(tx => canCorrectCurrency(tx,projectId) ? convertTransaction(tx,currency,rate) : tx);
+    const recurring = state.recurring.map(rec => {
+      if (!canCorrectCurrency(rec.template,projectId)) return rec;
+      const result = {...rec,template:convertTransaction(rec.template,currency,rate)};
+      if (rec.kind === 'installment') {
+        const source = normalizeTransaction({type:'expense',amount:rec.installmentTotalAmount,shares:rec.installmentTotalShares || rec.installmentTotalSplit,paid:rec.installmentTotalPaid});
+        const converted = convertTransaction(source,currency,rate);
+        result.fxInstallment = {currency,amount:source.amount,shares:{...source.shares},paid:{...source.paid}};
+        result.installmentTotalAmount = converted.amount;
+        result.installmentTotalShares = {...converted.shares};
+        result.installmentTotalSplit = {...converted.shares};
+        result.installmentTotalPaid = {...converted.paid};
+      }
+      return result;
+    });
+    return {...state,transactions,recurring};
+  }
+
   function exchangeRate(currency = 'THB', rate) {
     if (!CURRENCIES.includes(currency)) throw new Error('สกุลเงินไม่ถูกต้อง');
     if (currency === 'THB') return 1;
@@ -255,6 +282,8 @@
   return {
     CURRENCIES,
     currencyBreakdown,
+    canCorrectCurrency,
+    correctProjectCurrency,
     exchangeRate,
     convertTransaction,
     sourceTransaction,
