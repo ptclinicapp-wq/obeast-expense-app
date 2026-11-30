@@ -4,6 +4,15 @@ const F = require('../finance-core.js');
 
 const expense = {type:'expense',amount:1000,shares:{Pao:500,Tim:500},paid:{Pao:1000,Tim:0}};
 
+test('projects with multiple historical currencies reconcile without reinterpreting old amounts', () => {
+  const yen = F.convertTransaction(expense,'JPY',0.23);
+  const usd = F.convertTransaction({...expense,amount:10,shares:{Pao:5,Tim:5},paid:{Pao:10,Tim:0}},'USD',35);
+  const baht = F.normalizeTransaction({...expense,amount:100});
+  assert.deepEqual(F.currencyBreakdown([yen,usd,baht]),{amountTHB:680,byCurrency:{JPY:1000,USD:10,THB:100}});
+  assert.deepEqual(F.currencyBreakdown([]),{amountTHB:0,byCurrency:{}});
+  assert.equal( F.debtFor([yen,usd]),290);
+});
+
 test('yen booking reconciles totals, debt and immutable source snapshot', () => {
   const tx = F.convertTransaction(expense,'JPY',0.23);
   assert.equal(tx.amount,230);

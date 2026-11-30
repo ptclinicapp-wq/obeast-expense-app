@@ -2305,7 +2305,6 @@ function saveProjectModal() {
   let exchangeRateToTHB;
   try { exchangeRateToTHB = FinanceCore.exchangeRate(currency,$('projectRateInput').value); } catch (error) { return fieldError('projectRateInput',error.message); }
   if (!Number.isSafeInteger(Math.round(total * exchangeRateToTHB * 100))) return fieldError('projectBudgetInput','งบเกินขนาดที่รองรับ');
-  if (editingProjectId && projectHasEntries(editingProjectId) && currency !== (projectById(editingProjectId).currency || 'THB')) return fieldError('projectCurrencyInput','Project มีรายการแล้ว เปลี่ยนสกุลเงินไม่ได้');
   let pao = $('projectBudgetPaoInput').value.trim() === '' ? null : parseMoney($('projectBudgetPaoInput').value), tim = $('projectBudgetTimInput').value.trim() === '' ? null : parseMoney($('projectBudgetTimInput').value);
   if (!name) return fieldError('projectNameInput','ใส่ชื่อโปรเจกต์');
   if (!Number.isFinite(total) || total < 0) return fieldError('projectBudgetInput','งบรวมต้องเป็นจำนวนที่ไม่ติดลบ');
@@ -2638,12 +2637,9 @@ function addProjectExpense(projectId) { openEntry('expense',{projectId}); }
 function currencyMoney(amount,currency = 'THB') {
   return new Intl.NumberFormat('th-TH',{style:'currency',currency,minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(amount || 0));
 }
-function projectHasEntries(projectId) {
-  return state.transactions.some(tx => tx.projectId === projectId) || state.recurring.some(rec => rec.template.projectId === projectId);
-}
 function setProjectCurrencyFields(project = {}) {
   $('projectCurrencyInput').value = project.currency || 'THB';
-  $('projectCurrencyInput').disabled = !!project.id && projectHasEntries(project.id);
+  $('projectCurrencyInput').disabled = false;
   $('projectRateInput').value = project.exchangeRateToTHB ?? 1;
   changeProjectCurrency(false);
 }
@@ -2662,10 +2658,11 @@ function entryExchange() {
   const existing = state.transactions.find(tx => tx.id === form.editId);
   const projectId = form.type === 'expense' ? $('project').value || null : form.projectContext || existing?.projectId || null;
   if (existing && existing.type === form.type && (existing.projectId || null) === projectId) return existing.fx || {currency:'THB',exchangeRateToTHB:1};
+  const template = state.recurring.find(rec => rec.id === form.recurringEditId)?.template;
+  if (template && (template.projectId || null) === projectId) return {currency:template.fx?.currency || 'THB',exchangeRateToTHB:currentRate(template)};
   const project = projectById(projectId);
   if (project) return {currency:project.currency || 'THB',exchangeRateToTHB:project.exchangeRateToTHB ?? 1};
-  const template = state.recurring.find(rec => rec.id === form.recurringEditId)?.template;
-  return template?.fx || {currency:'THB',exchangeRateToTHB:1};
+  return {currency:'THB',exchangeRateToTHB:1};
 }
 function currentRate(tx) {
   const project = projectById(tx.projectId);
@@ -2687,10 +2684,11 @@ function projectBudgetTHB(project,user = null) {
 }
 function projectCurrencySummary(project) {
   const currency = project.currency || 'THB', budget = project.budgetTotal ?? project.budget ?? 0;
-  if (currency === 'THB') return 'ยอดทั้งหมดเป็นบาท (THB)';
-  const sourceSpent = state.transactions.filter(tx => tx.projectId === project.id && tx.type === 'expense' && tx.fx?.currency === currency).reduce((sum,tx) => sum + FinanceCore.toCents(tx.fx.amount),0) / 100;
-  return `งบ ${currencyMoney(budget,currency)} ≈ ${money(projectBudgetTHB(project))} · ใช้ไป ${currencyMoney(sourceSpent,currency)} · คงเหลือ ${currencyMoney(budget-sourceSpent,currency)} · เรทปัจจุบัน 1 ${currency} = ${project.exchangeRateToTHB} บาท · ยอดใช้จริงเงินบาทรวมตามเรทของแต่ละรายการ`;
+  const totals = FinanceCore.currencyBreakdown(state.transactions.filter(tx => tx.projectId === project.id && tx.type === 'expense'));
+  const spent = Object.entries(totals.byCurrency).map(([unit,amount]) => currencyMoney(amount,unit)).join(' + ') || currencyMoney(0,currency);
+  return `งบ ${currencyMoney(budget,currency)} ≈ ${money(projectBudgetTHB(project))} · รายจ่ายต้นฉบับ ${spent} · รวม ${money(totals.amountTHB)} · คงเหลือ ${money(projectBudgetTHB(project)-totals.amountTHB)} · เรทสำหรับรายการใหม่ 1 ${currency} = ${project.exchangeRateToTHB ?? 1} บาท · รายการเก่าใช้สกุลเงินและเรทเดิม`;
 }
+
 function transactionMoney(tx) {
   return tx.fx ? `${currencyMoney(tx.fx.amount,tx.fx.currency)} ≈ ${money(tx.amount)}` : money(Math.abs(tx.amount));
 }

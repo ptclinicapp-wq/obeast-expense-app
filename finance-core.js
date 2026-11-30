@@ -8,6 +8,15 @@
   const USERS = ['Pao', 'Tim'];
   const CURRENCIES = ['THB','JPY','USD','EUR','GBP','KRW','CNY','SGD','HKD','TWD'];
 
+  function currencyBreakdown(transactions) {
+    const cents = {}, total = transactions.reduce((sum,tx) => {
+      const currency = tx.fx?.currency || 'THB';
+      cents[currency] = (cents[currency] || 0) + toCents(tx.fx?.amount ?? tx.amount);
+      return sum + toCents(tx.amount);
+    },0);
+    return {amountTHB:fromCents(total),byCurrency:Object.fromEntries(Object.entries(cents).map(([currency,value]) => [currency,fromCents(value)]))};
+  }
+
   function exchangeRate(currency = 'THB', rate) {
     if (!CURRENCIES.includes(currency)) throw new Error('สกุลเงินไม่ถูกต้อง');
     if (currency === 'THB') return 1;
@@ -245,6 +254,7 @@
 
   return {
     CURRENCIES,
+    currencyBreakdown,
     exchangeRate,
     convertTransaction,
     sourceTransaction,
