@@ -233,6 +233,138 @@ a:focus-visible {
   margin-top: 14px;
 }
 
+.homegrid > .grid {
+  align-content: start;
+}
+
+.responsibility-card {
+  margin-top: 14px;
+}
+
+.responsibility-heading {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.responsibility-heading h2 {
+  margin: 0;
+  font-size: 19px;
+}
+
+.responsibility-heading p {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+
+.responsibility-filter {
+  display: grid;
+  gap: 4px;
+  min-width: 220px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.responsibility-period {
+  margin: -4px 0 12px;
+  font-size: 12px;
+}
+
+.responsibility-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.responsibility-totals > div {
+  display: grid;
+  gap: 3px;
+  padding: 12px;
+  background: var(--soft);
+  border-radius: 12px;
+}
+
+.responsibility-totals span,
+.responsibility-totals small,
+.responsibility-row-title small,
+.responsibility-shares small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.responsibility-totals strong {
+  font-size: 20px;
+}
+
+.responsibility-list {
+  display: grid;
+  gap: 10px;
+}
+
+.responsibility-row {
+  padding: 12px 0 2px;
+  border-top: 1px solid var(--line);
+}
+
+.responsibility-row-title,
+.responsibility-shares {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 16px;
+}
+
+.responsibility-row-title span {
+  font-weight: 700;
+}
+
+.responsibility-bar {
+  display: flex;
+  height: 9px;
+  overflow: hidden;
+  margin: 10px 0;
+  background: var(--soft);
+  border-radius: 999px;
+}
+
+.responsibility-bar .pao,
+.responsibility-shares .pao {
+  background: var(--sage);
+}
+
+.responsibility-bar .tim,
+.responsibility-shares .tim {
+  background: var(--saving);
+}
+
+.responsibility-bar .unassigned,
+.responsibility-shares .unassigned {
+  background: var(--warn);
+}
+
+.responsibility-shares {
+  justify-content: flex-start;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.responsibility-shares > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.responsibility-shares i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.responsibility-empty {
+  margin-bottom: 0;
+}
+
 .quickrow {
   display: flex;
   gap: 8px;
@@ -955,6 +1087,10 @@ a:focus-visible {
 
   .homegrid {
     grid-template-columns: 1fr;
+  }
+
+  .responsibility-filter {
+    width: 100%;
   }
 
   .bottom {

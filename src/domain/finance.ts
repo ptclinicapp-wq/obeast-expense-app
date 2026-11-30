@@ -164,6 +164,49 @@ export function spendingByCategory(
     .sort((a, b) => b.amount - a.amount);
 }
 
+export function responsibilityByCategory(
+  transactions: TransactionRecord[],
+  categories: CategoryRecord[],
+) {
+  const totals = new Map<string, { categoryId: string; amount: number; pao: number; tim: number; unassigned: number }>();
+
+  for (const transaction of transactions) {
+    if (transaction.type !== "expense") continue;
+    const categoryId = transaction.categoryId ?? "uncategorized";
+    const row = totals.get(categoryId) ?? { categoryId, amount: 0, pao: 0, tim: 0, unassigned: 0 };
+    row.amount += transaction.amount;
+
+    const split = transaction.split;
+    if (split && Number.isFinite(split.paoShare) && Number.isFinite(split.timShare) &&
+      split.paoShare >= 0 && split.timShare >= 0 &&
+      Math.abs(split.paoShare + split.timShare - transaction.amount) <= 0.01) {
+      row.pao += split.paoShare;
+      row.tim += split.timShare;
+    } else if (transaction.owner === "Pao") {
+      row.pao += transaction.amount;
+    } else if (transaction.owner === "Tim") {
+      row.tim += transaction.amount;
+    } else {
+      row.unassigned += transaction.amount;
+    }
+    totals.set(categoryId, row);
+  }
+
+  const rows = [...totals.values()]
+    .map((row) => ({
+      ...row,
+      category: categories.find((category) => category.id === row.categoryId),
+    }))
+    .sort((a, b) => b.amount - a.amount || a.categoryId.localeCompare(b.categoryId));
+  return {
+    rows,
+    total: rows.reduce((sum, row) => sum + row.amount, 0),
+    pao: rows.reduce((sum, row) => sum + row.pao, 0),
+    tim: rows.reduce((sum, row) => sum + row.tim, 0),
+    unassigned: rows.reduce((sum, row) => sum + row.unassigned, 0),
+  };
+}
+
 export function budgetRows(
   month: string,
   transactions: TransactionRecord[],

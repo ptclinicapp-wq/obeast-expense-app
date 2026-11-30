@@ -1,25 +1,37 @@
+import { useState } from "react";
 import { useAppData } from "@/db/hooks";
 import { monthKey } from "@/domain/dates";
 import {
   calculateCoupleBalance,
-  categoryName,
   formatMoney,
   transactionsInCurrency,
   monthTransactions,
   pocketBalance,
   projectSpending,
-  spendingByCategory,
+  responsibilityByCategory,
   summarizeMonth,
 } from "@/domain/finance";
+import type { Currency } from "@/types/models";
+
+const percent = (amount: number, total: number) =>
+  `${(total > 0 ? (amount / total) * 100 : 0).toFixed(1)}%`;
 
 export function SummaryScreen() {
+  const [selectedProjectId, setSelectedProjectId] = useState("");
   const data = useAppData();
   const bahtTransactions = transactionsInCurrency(data.transactions, "THB");
   const month = monthKey();
   const transactions = monthTransactions(bahtTransactions, month);
   const summary = summarizeMonth(transactions);
-  const categoryRows = spendingByCategory(transactions, data.categories);
-  const maxCategory = Math.max(1, ...categoryRows.map((row) => row.amount));
+  const selectedProject = data.projects.find((project) => project.id === selectedProjectId);
+  const currency: Currency = selectedProject?.currency ?? "THB";
+  const responsibilityTransactions = selectedProject
+    ? transactionsInCurrency(data.transactions, currency).filter(
+        (transaction) => transaction.projectId === selectedProject.id,
+      )
+    : transactions;
+  const responsibility = responsibilityByCategory(responsibilityTransactions, data.categories);
+  const money = (amount: number) => formatMoney(amount, currency);
   const projectRows = data.projects
     .map((project) => ({
       project,
@@ -28,16 +40,6 @@ export function SummaryScreen() {
     .filter((row) => row.amount > 0)
     .sort((a, b) => b.amount - a.amount);
   const maxProject = Math.max(1, ...projectRows.map((row) => row.amount));
-  const ownerTotals = ["Pao", "Tim", "Both"].map((owner) => ({
-    owner,
-    amount: transactions
-      .filter(
-        (transaction) =>
-          transaction.type === "expense" && transaction.owner === owner,
-      )
-      .reduce((sum, transaction) => sum + transaction.amount, 0),
-  }));
-  const maxOwner = Math.max(1, ...ownerTotals.map((row) => row.amount));
   const balance = calculateCoupleBalance(bahtTransactions);
 
   return (
@@ -49,7 +51,7 @@ export function SummaryScreen() {
         </div>
       </div>
 
-      <p className="muted">ยอดสรุปเป็นบาท (THB) • ดูยอดเยนและเงินคงเหลือแยกได้ใน Projects</p>
+      <p className="muted">รายรับ รายจ่าย และเงินเก็บด้านล่างเป็นยอดเงินบาทของเดือนนี้</p>
       <div className="grid metrics">
         <div className="card">
           <div className="label">รายรับ</div>
@@ -69,30 +71,60 @@ export function SummaryScreen() {
         </div>
       </div>
 
+      <div className="card responsibility-card">
+        <div className="sect responsibility-heading">
+          <div>
+            <h2>ใครรับผิดชอบค่าใช้จ่ายเท่าไหร่</h2>
+            <p className="muted">แยกตามหมวด • เปอร์เซ็นต์เทียบกับรายจ่ายทั้งหมดในมุมมองนี้</p>
+          </div>
+          <label className="responsibility-filter">
+            <span>ดูยอดของ</span>
+            <select className="input" value={selectedProject?.id ?? ""} onChange={(event) => setSelectedProjectId(event.target.value)}>
+              <option value="">ภาพรวมเดือนนี้ (บาท)</option>
+              {data.projects.map((project) => (
+                <option value={project.id} key={project.id}>
+                  {project.name} ({project.currency ?? "THB"})
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {selectedProject && <p className="muted responsibility-period">ยอดสะสมตั้งแต่เริ่มโปรเจกต์ • {selectedProject.name}</p>}
+        <div className="responsibility-totals">
+          <div><span>รายจ่ายทั้งหมด</span><strong>{money(responsibility.total)}</strong><small>{responsibility.total > 0 ? "100%" : "0%"} ของมุมมองนี้</small></div>
+          <div><span>เปารับผิดชอบ</span><strong>{money(responsibility.pao)}</strong><small>{percent(responsibility.pao, responsibility.total)} ของทั้งหมด</small></div>
+          <div><span>ติมรับผิดชอบ</span><strong>{money(responsibility.tim)}</strong><small>{percent(responsibility.tim, responsibility.total)} ของทั้งหมด</small></div>
+          {responsibility.unassigned > 0 && <div><span>ยังไม่ระบุผู้รับผิดชอบ</span><strong>{money(responsibility.unassigned)}</strong><small>{percent(responsibility.unassigned, responsibility.total)} ของทั้งหมด</small></div>}
+        </div>
+        {responsibility.rows.length ? (
+          <div className="responsibility-list">
+            {responsibility.rows.map((row) => (
+              <div className="responsibility-row" key={row.categoryId}>
+                <div className="responsibility-row-title">
+                  <b>{row.category ? `${row.category.icon} ${row.category.name}` : "ไม่ระบุหมวด"}</b>
+                  <span>{money(row.amount)} <small>({percent(row.amount, responsibility.total)})</small></span>
+                </div>
+                <div className="responsibility-bar" aria-hidden="true">
+                  <span className="pao" style={{ width: percent(row.pao, responsibility.total) }} />
+                  <span className="tim" style={{ width: percent(row.tim, responsibility.total) }} />
+                  {row.unassigned > 0 && <span className="unassigned" style={{ width: percent(row.unassigned, responsibility.total) }} />}
+                </div>
+                <div className="responsibility-shares">
+                  <span><i className="pao" />เปา {money(row.pao)} <small>({percent(row.pao, responsibility.total)})</small></span>
+                  <span><i className="tim" />ติม {money(row.tim)} <small>({percent(row.tim, responsibility.total)})</small></span>
+                  {row.unassigned > 0 && <span><i className="unassigned" />ยังไม่ระบุ {money(row.unassigned)} <small>({percent(row.unassigned, responsibility.total)})</small></span>}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : <p className="muted responsibility-empty">ยังไม่มีรายจ่ายในมุมมองนี้</p>}
+      </div>
+
       <div className="grid homegrid">
         <div className="grid">
           <div className="card">
             <div className="sect">
-              <h3>ค่าใช้จ่ายตามหมวด</h3>
-            </div>
-            {categoryRows.length ? (
-              categoryRows.map((row) => (
-                <div className="chartrow" key={row.categoryId}>
-                  <span>{row.category?.name ?? categoryName(data, row.categoryId)}</span>
-                  <div className="bar">
-                    <div style={{ width: `${(row.amount / maxCategory) * 100}%` }} />
-                  </div>
-                  <b>{formatMoney(row.amount)}</b>
-                </div>
-              ))
-            ) : (
-              <span className="muted">ยังไม่มีรายจ่าย</span>
-            )}
-          </div>
-
-          <div className="card">
-            <div className="sect">
-              <h3>Project Spend เดือนนี้</h3>
+              <h3>Project Spend เดือนนี้ (บาท)</h3>
             </div>
             {projectRows.length ? (
               projectRows.map(({ project, amount }) => (
@@ -148,20 +180,8 @@ export function SummaryScreen() {
 
           <div className="card">
             <div className="sect">
-              <h3>ค่าใช้จ่ายเป็นของใคร</h3>
+              <h3>ยอดค้างกันสะสม (บาท)</h3>
             </div>
-            {ownerTotals.map((row) => (
-              <div className="chartrow" key={row.owner}>
-                <span>
-                  {row.owner === "Pao" ? "เปา" : row.owner === "Tim" ? "ติม" : "ทั้งคู่"}
-                </span>
-                <div className="bar">
-                  <div style={{ width: `${(row.amount / maxOwner) * 100}%` }} />
-                </div>
-                <b>{formatMoney(row.amount)}</b>
-              </div>
-            ))}
-            <hr className="line" />
             <div>
               {balance.net === 0
                 ? "ไม่มีใครค้างใคร"
