@@ -6,6 +6,48 @@
   'use strict';
 
   const USERS = ['Pao', 'Tim'];
+  const CURRENCIES = ['THB','JPY','USD','EUR','GBP','KRW','CNY','SGD','HKD','TWD'];
+
+  function exchangeRate(currency = 'THB', rate) {
+    if (!CURRENCIES.includes(currency)) throw new Error('สกุลเงินไม่ถูกต้อง');
+    if (currency === 'THB') return 1;
+    if (!Number.isFinite(Number(rate)) || Number(rate) <= 0) throw new Error('กรอกเรทมากกว่า 0');
+    return Number(rate);
+  }
+
+  // Accounting fields always remain THB. fx is the immutable source at booking.
+  function convertTransaction(input, currency = 'THB', rate) {
+    const tx = normalizeTransaction({...input,fx:undefined});
+    rate = exchangeRate(currency,rate);
+    if (!['expense','income'].includes(tx.type) || currency === 'THB') { delete tx.fx; return tx; }
+    const cents = Math.round(tx.amount * rate * 100);
+    if (!Number.isSafeInteger(cents) || cents <= 0) throw new Error('ยอดแปลงต้องไม่น้อยกว่า 0.01 บาท และไม่เกินขนาดที่รองรับ');
+    const convertPair = value => {
+      const pao = Math.min(cents,Math.round(value.Pao * rate * 100));
+      return {Pao:fromCents(pao),Tim:fromCents(cents-pao)};
+    };
+    const fx = {currency,exchangeRateToTHB:rate,amount:tx.amount,shares:{...tx.shares}};
+    if (tx.type === 'expense') fx.paid = {...tx.paid};
+    tx.amount = fromCents(cents);
+    tx.shares = convertPair(fx.shares);
+    if (tx.type === 'expense') { tx.paid = convertPair(fx.paid); tx.split = {...tx.shares}; }
+    return normalizeTransaction({...tx,fx});
+  }
+
+  function sourceTransaction(tx) {
+    if (!tx.fx) return {...tx};
+    return normalizeTransaction({...tx,amount:tx.fx.amount,shares:{...tx.fx.shares},paid:tx.fx.paid ? {...tx.fx.paid} : undefined,split:tx.fx.paid ? {...tx.fx.shares} : undefined,fx:undefined});
+  }
+
+  function validFx(tx) {
+    if (!tx.fx) return true;
+    try {
+      const fx = tx.fx;
+      if (!['expense','income'].includes(tx.type) || fx.currency === 'THB' || !Number.isFinite(fx.exchangeRateToTHB) || fx.exchangeRateToTHB <= 0 || !Number.isFinite(fx.amount) || fx.amount <= 0 || !validPair(fx.shares,fx.amount) || (tx.type === 'expense' && !validPair(fx.paid,fx.amount))) return false;
+      const converted = convertTransaction(sourceTransaction(tx),fx.currency,fx.exchangeRateToTHB);
+      return toCents(converted.amount) === toCents(tx.amount) && USERS.every(user => toCents(converted.shares[user]) === toCents(tx.shares[user]) && (tx.type !== 'expense' || toCents(converted.paid[user]) === toCents(tx.paid[user])));
+    } catch (_) { return false; }
+  }
 
   function number(value, fallback = 0) {
     const parsed = Number(value);
@@ -202,6 +244,11 @@
   }
 
   return {
+    CURRENCIES,
+    exchangeRate,
+    convertTransaction,
+    sourceTransaction,
+    validFx,
     USERS,
     number,
     toCents,

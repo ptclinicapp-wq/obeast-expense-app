@@ -639,7 +639,7 @@ function quickAddNow(txid) {
   const fingerprint = JSON.stringify([source.type,source.note,source.amount,source.category,source.payer,source.owner,source.payment,source.projectId,source.pocketId,source.split]);
   if (Date.now() - (quickGuard.get(fingerprint) || 0) < 1000) return;
   quickGuard.set(fingerprint, Date.now());
-  const tx = {...clone(source),id:id(),datetime:new Date().toISOString(),recurringId:null,recurringGenerated:false};
+  const tx = {...rebookTransaction(clone(source)),id:id(),datetime:new Date().toISOString(),recurringId:null,recurringGenerated:false};
   delete tx.installmentNumber; delete tx.installmentTotal;
   state.transactions.push(tx);
   try {
@@ -682,6 +682,7 @@ function generateDueTransactions(rec, now = Date.now()) {
     if (!duplicate) {
       const tx = {...clone(rec.template),id:id(),datetime:rec.nextRun,recurringId:rec.id,recurringGenerated:true};
       if (installment) { Object.assign(tx,installmentPayment(rec,number)); tx.installmentNumber = number; tx.installmentTotal = rec.totalInstallments; }
+      else if (tx.fx) Object.assign(tx,rebookTransaction(tx));
       state.transactions.push(tx);
     }
     if (installment) { rec.completedInstallments = number; if (number === rec.totalInstallments) rec.enabled = false; }
@@ -1417,7 +1418,7 @@ function cleanProject(value = {}) {
   const shares = rawShares && Number.isFinite(Number(rawShares.Pao)) && Number.isFinite(Number(rawShares.Tim))
     ? {Pao:Math.max(0,num(rawShares.Pao)),Tim:Math.max(0,num(rawShares.Tim))}
     : null;
-  return {...project,budget:total,budgetTotal:total,budgetShares:shares};
+  return {...project,currency:project.currency || 'THB',exchangeRateToTHB:FinanceCore.exchangeRate(project.currency || 'THB',project.exchangeRateToTHB ?? ((project.currency || 'THB') === 'THB' ? 1 : null)),budget:total,budgetTotal:total,budgetShares:shares};
 }
 
 function cleanRecurring(value = {}) {
@@ -1508,6 +1509,8 @@ function validateBackup(input) {
       ids.add(`${list === candidate.transactions ? 't' : list === candidate.pockets ? 'p' : list === candidate.projects ? 'j' : 'r'}:${item.id}`);
     }
   }
+  for (const project of candidate.projects) FinanceCore.exchangeRate(project.currency,project.exchangeRateToTHB);
+  for (const tx of [...candidate.transactions,...candidate.recurring.map(rec => rec.template)]) if (!FinanceCore.validFx(tx)) invalid();
   for (const tx of candidate.transactions) {
     if (!['expense','income','saving','settlement'].includes(tx.type) || !Number.isFinite(Number(tx.amount)) || Number(tx.amount) <= 0 || !Number.isFinite(new Date(tx.datetime).getTime())) invalid();
     if (tx.type === 'expense' && (!FinanceCore.validPair(tx.shares,tx.amount) || !FinanceCore.validPair(tx.paid,tx.amount))) invalid();
@@ -1741,36 +1744,37 @@ function updateFormSummary() {
   let summary = '', hint = '';
   if (form.type === 'income') {
     const shares = getIncomeShares(amount);
-    hint = form.incOwner === 'Both' ? `${who('Pao')} ${money(shares.Pao)} · ${who('Tim')} ${money(shares.Tim)}` : `รายรับ ${money(amount)} ของ${who(form.incOwner)}`;
+    hint = form.incOwner === 'Both' ? `${who('Pao')} ${entryMoney(shares.Pao)} · ${who('Tim')} ${entryMoney(shares.Tim)}` : `รายรับ ${entryMoney(amount)} ของ${who(form.incOwner)}`;
     summary = `<b>${esc(hint)}</b>`;
   } else if (form.type === 'saving') {
     const allocations = getSavingAllocations(amount), withdrawal = form.savingDirection === 'out';
-    hint = `${withdrawal ? 'ถอน' : 'ออม'} ${money(amount)}${allocations.length > 1 ? ` · ${who('Pao')} ${money(allocations[0].amount)} · ${who('Tim')} ${money(allocations[1].amount)}` : ''}`;
+    hint = `${withdrawal ? 'ถอน' : 'ออม'} ${entryMoney(amount)}${allocations.length > 1 ? ` · ${who('Pao')} ${entryMoney(allocations[0].amount)} · ${who('Tim')} ${entryMoney(allocations[1].amount)}` : ''}`;
     summary = `<b>${esc(hint)}</b><br><small>${withdrawal ? 'คืนเงินไปเหลือใช้ ไม่นับเป็นรายรับ' : 'ลดเงินเหลือใช้ แต่ไม่นับเป็นรายจ่าย'} · ไม่กระทบยอดค้างกัน</small>`;
   } else {
     const shares = getSplit(amount), paid = getPaid(amount);
     const preview = FinanceCore.normalizeTransaction({type:'expense',amount,shares,paid});
     const delta = FinanceCore.debtDeltaPao(preview);
     const debtor = delta > 0 ? who('Tim') : who('Pao'), creditor = delta > 0 ? who('Pao') : who('Tim');
-    hint = delta ? `${debtor}ค้าง${creditor} ${money(Math.abs(delta))}` : 'รายการนี้ไม่เพิ่มยอดค้าง';
-    summary = `${who('Pao')}รับผิดชอบ ${money(shares.Pao)} · จ่ายจริง ${money(paid.Pao)}<br>${who('Tim')}รับผิดชอบ ${money(shares.Tim)} · จ่ายจริง ${money(paid.Tim)}<br><b>${esc(hint)}</b>`;
+    hint = delta ? `${debtor}ค้าง${creditor} ${entryMoney(Math.abs(delta))}` : 'รายการนี้ไม่เพิ่มยอดค้าง';
+    summary = `${who('Pao')}รับผิดชอบ ${entryMoney(shares.Pao)} · จ่ายจริง ${entryMoney(paid.Pao)}<br>${who('Tim')}รับผิดชอบ ${entryMoney(shares.Tim)} · จ่ายจริง ${entryMoney(paid.Tim)}<br><b>${esc(hint)}</b>`;
   }
   $('formSummary').innerHTML = summary;
   $('saveHint').textContent = hint;
-  $('saveTxButton').textContent = `${form.recurringEditId ? 'บันทึกการแก้ไขรายการประจำ' : form.editId ? 'บันทึกการแก้ไข' : 'บันทึก' + typeLabel(form.type)}${amount > 0 ? ' ' + money(amount) : ''}`;
+  $('saveTxButton').textContent = `${form.recurringEditId ? 'บันทึกการแก้ไขรายการประจำ' : form.editId ? 'บันทึกการแก้ไข' : 'บันทึก' + typeLabel(form.type)}${amount > 0 ? ' ' + entryMoney(amount) : ''}`;
   if (form.installment && !form.editId) {
     const quote = installmentQuote(), start = scheduleDate('installment');
-    $('installmentPreview').textContent = quote ? `เดือนละ ${money(quote.amount)} · ${quote.count} เดือน · รวม ${money(quote.total)}${quote.finalAmount !== quote.amount ? ` · เดือนสุดท้าย ${money(quote.finalAmount)}` : ''}${start ? ` · เริ่ม ${formatMonth(monthKey(start))}` : ''}` : 'ใส่ยอดเงินและจำนวนเดือนเพื่อดูยอดผ่อน';
+    $('installmentPreview').textContent = quote ? `เดือนละ ${entryMoney(quote.amount)} · ${quote.count} เดือน · รวม ${entryMoney(quote.total)}${quote.finalAmount !== quote.amount ? ` · เดือนสุดท้าย ${entryMoney(quote.finalAmount)}` : ''}${start ? ` · เริ่ม ${formatMonth(monthKey(start))}` : ''}` : 'ใส่ยอดเงินและจำนวนเดือนเพื่อดูยอดผ่อน';
     $('saveTxButton').textContent = 'บันทึกแผนผ่อน' + (quote ? ` ${quote.count} เดือน` : '');
   } else if (form.monthly && !form.editId) {
     const start = scheduleDate('monthly');
     const action = form.type === 'income' ? 'รับ' : 'จ่าย';
-    $('monthlyPreview').textContent = start ? `${action}เดือนละ ${money(amount)} · ทุกวันที่ ${$('monthlyDay').value} · เริ่ม ${formatMonth(monthKey(start))}` : 'เลือกเดือนเริ่มต้น';
+    $('monthlyPreview').textContent = start ? `${action}เดือนละ ${entryMoney(amount)} · ทุกวันที่ ${$('monthlyDay').value} · เริ่ม ${formatMonth(monthKey(start))}` : 'เลือกเดือนเริ่มต้น';
     $('saveTxButton').textContent = form.recurringEditId ? 'บันทึกการแก้ไขรายการประจำ' : form.type === 'income' ? 'บันทึกรายรับประจำเดือน' : 'บันทึกรายจ่ายประจำเดือน';
   }
   const pocket = pocketById($('pocket').value);
   $('pocketBalanceHint').textContent = pocket ? `ยอดคงเหลือ ${money(pocketBalance(pocket.id))} · เจ้าของ ${who(pocket.owner)}` : '';
   renderUserLabels();
+  updateExchangePreview();
 }
 
 function resetForm() {
@@ -1800,6 +1804,11 @@ function sliceInstallmentPair(totalPair,totalAmount,beforeCents,afterCents) {
 }
 
 function installmentPayment(rec, number) {
+  if (rec.fxInstallment) {
+    const source = rec.fxInstallment;
+    const part = installmentPayment({...rec,fxInstallment:null,installmentTotalAmount:source.amount,installmentTotalShares:source.shares,installmentTotalPaid:source.paid},number);
+    return FinanceCore.convertTransaction({type:'expense',...part},source.currency,currentRate(rec.template));
+  }
   const total = FinanceCore.toCents(rec.installmentTotalAmount), regular = Math.floor(total/rec.totalInstallments);
   const before = regular*(number-1), after = number === rec.totalInstallments ? total : regular*number;
   const amount = FinanceCore.fromCents(after-before);
@@ -1809,6 +1818,7 @@ function installmentPayment(rec, number) {
 }
 
 function installmentRemaining(rec) {
+  if (rec.fxInstallment) return FinanceCore.fromCents(FinanceCore.toCents(installmentRemaining({...rec,fxInstallment:null,installmentTotalAmount:rec.fxInstallment.amount}) * currentRate(rec.template)));
   const total = FinanceCore.toCents(rec.installmentTotalAmount || rec.template.amount*rec.totalInstallments);
   if (rec.completedInstallments >= rec.totalInstallments) return 0;
   return FinanceCore.fromCents(total-Math.floor(total/rec.totalInstallments)*rec.completedInstallments);
@@ -1833,16 +1843,16 @@ function saveTx() {
   delete tx.shares; delete tx.paid; delete tx.split; delete tx.payer; delete tx.owner; delete tx.allocations; delete tx.direction; delete tx.category; delete tx.pocketId; delete tx.projectId;
   if (form.type === 'expense') {
     const shares = getSplit(amount), paid = getPaid(amount);
-    if (!FinanceCore.validPair(shares,amount)) return fieldError(form.split === 'percent' ? 'paoPercent' : 'ps',`ส่วนรับผิดชอบต้องรวมเป็น ${money(amount)}`);
-    if (!FinanceCore.validPair(paid,amount)) return fieldError('paidPao',`ยอดที่จ่ายจริงต้องรวมเป็น ${money(amount)}`);
+    if (!FinanceCore.validPair(shares,amount)) return fieldError(form.split === 'percent' ? 'paoPercent' : 'ps',`ส่วนรับผิดชอบต้องรวมเป็น ${entryMoney(amount)}`);
+    if (!FinanceCore.validPair(paid,amount)) return fieldError('paidPao',`ยอดที่จ่ายจริงต้องรวมเป็น ${entryMoney(amount)}`);
     Object.assign(tx,{category:$('cat').value,projectId:$('project').value || null,shares,paid,split:{...shares},owner:FinanceCore.ownerFromShares(shares),payer:FinanceCore.payerFromPaid(paid)});
   } else if (form.type === 'income') {
     const shares = getIncomeShares(amount);
-    if (!FinanceCore.validPair(shares,amount)) return fieldError('incomePao',`ส่วนรายรับต้องรวมเป็น ${money(amount)}`);
+    if (!FinanceCore.validPair(shares,amount)) return fieldError('incomePao',`ส่วนรายรับต้องรวมเป็น ${entryMoney(amount)}`);
     Object.assign(tx,{category:$('cat').value,shares,owner:FinanceCore.ownerFromShares(shares),projectId:form.projectContext || existing?.projectId || null});
   } else {
     const allocations = getSavingAllocations(amount);
-    if (allocations.some(item => !Number.isFinite(item.amount) || item.amount < 0) || FinanceCore.toCents(allocations.reduce((sum,item) => sum+item.amount,0)) !== FinanceCore.toCents(amount)) return fieldError(form.savOwner === 'Both' ? 'savingPao' : 'amount',`ส่วนเงินเก็บต้องรวมเป็น ${money(amount)}`);
+    if (allocations.some(item => !Number.isFinite(item.amount) || item.amount < 0) || FinanceCore.toCents(allocations.reduce((sum,item) => sum+item.amount,0)) !== FinanceCore.toCents(amount)) return fieldError(form.savOwner === 'Both' ? 'savingPao' : 'amount',`ส่วนเงินเก็บต้องรวมเป็น ${entryMoney(amount)}`);
     if (allocations.some(item => !item.pocketId)) return fieldError(form.savOwner === 'Both' ? (allocations[0].pocketId ? 'pocketTim' : 'pocketPao') : 'pocket','เลือกกระเป๋าเงินเก็บให้ครบ');
     if (form.savingDirection === 'out') for (const allocation of allocations) {
       const available = pocketBalance(allocation.pocketId) - (existing?.type === 'saving' && existing.direction === 'in' ? existing.allocations.filter(item => item.pocketId === allocation.pocketId).reduce((sum,item) => sum+item.amount,0) : 0);
@@ -1851,26 +1861,36 @@ function saveTx() {
     Object.assign(tx,{direction:form.savingDirection,allocations,owner:form.savOwner,pocketId:allocations[0].pocketId,projectId:$('savingProject').value || null});
   }
   tx = FinanceCore.normalizeTransaction(tx);
+  const sourceTx = {...tx,fx:undefined};
+  const bookingFx = entryExchange();
+  try { tx = FinanceCore.convertTransaction(sourceTx,bookingFx.currency,bookingFx.exchangeRateToTHB); } catch (error) { return fieldError('amount',error.message); }
   if (existing && FinanceCore.toCents(FinanceCore.debtDeltaPao(existing)) !== FinanceCore.toCents(FinanceCore.debtDeltaPao(tx))) {
     const before = debtFor(), after = FinanceCore.fromCents(FinanceCore.toCents(before)-FinanceCore.toCents(FinanceCore.debtDeltaPao(existing))+FinanceCore.toCents(FinanceCore.debtDeltaPao(tx)));
     if (!confirm(`การแก้ไขนี้จะเปลี่ยนยอดค้างสุทธิจาก ${money(Math.abs(before))} เป็น ${money(Math.abs(after))} ยืนยันแก้ไข?`)) return;
   }
   let recurring = null;
-  if (!existing && form.type === 'expense' && form.installment) {
-    const quote = installmentQuote();
-    if (!quote) return fieldError('amount','ยอดรวมต้องแบ่งได้อย่างน้อยเดือนละ 0.01 บาท');
-    const multiplier = $('installmentBasis').value === 'monthly' ? quote.count : 1;
-    const multiplyPair = value => ({Pao:FinanceCore.fromCents(FinanceCore.toCents(value.Pao)*multiplier),Tim:FinanceCore.fromCents(FinanceCore.toCents(value.Tim)*multiplier)});
-    recurring = {id:id(),kind:'installment',enabled:true,frequency:'monthly',nextRun:date.toISOString(),dayOfMonth:Number($('installmentDay').value),totalInstallments:quote.count,completedInstallments:0,installmentTotalAmount:quote.total,installmentTotalShares:multiplyPair(tx.shares),installmentTotalPaid:multiplyPair(tx.paid),template:{...tx,id:null,datetime:null,recurringId:null,recurringGenerated:false}};
-    recurring.installmentTotalSplit = {...recurring.installmentTotalShares};
-    Object.assign(recurring.template,installmentPayment(recurring,1));
-  } else if (scheduleKind === 'monthly') {
-    recurring = {...existingRecurring,id:existingRecurring?.id || id(),kind:form.type === 'income' ? 'monthly-income' : 'monthly-expense',enabled:existingRecurring?.enabled !== false,frequency:'monthly',nextRun:date.toISOString(),dayOfMonth:Number($('monthlyDay').value),template:{...tx,id:null,datetime:null,recurringId:null,recurringGenerated:false}};
-  } else if (!existing && form.recurring && !(form.type === 'saving' && form.savingDirection === 'out')) {
-    const next = new Date($('nextRun').value);
-    if (!Number.isFinite(next.getTime()) || (!existingRecurring && next.getTime() <= Date.now())) return fieldError('nextRun','เลือกเวลารอบถัดไปหลังจากเวลาปัจจุบัน');
-    recurring = {...existingRecurring,id:existingRecurring?.id || id(),enabled:existingRecurring?.enabled !== false,frequency:$('freq').value,nextRun:next.toISOString(),dayOfMonth:next.getDate(),template:{...tx,id:null,datetime:null,recurringId:null,recurringGenerated:false}};
-  }
+  try {
+    if (!existing && form.type === 'expense' && form.installment) {
+      const quote = installmentQuote();
+      if (!quote) return fieldError('amount','ยอดรวมต้องแบ่งได้อย่างน้อยเดือนละ 0.01 บาท');
+      const multiplier = $('installmentBasis').value === 'monthly' ? quote.count : 1;
+      const multiplyPair = value => ({Pao:FinanceCore.fromCents(FinanceCore.toCents(value.Pao)*multiplier),Tim:FinanceCore.fromCents(FinanceCore.toCents(value.Tim)*multiplier)});
+      recurring = {id:id(),kind:'installment',enabled:true,frequency:'monthly',nextRun:date.toISOString(),dayOfMonth:Number($('installmentDay').value),totalInstallments:quote.count,completedInstallments:0,installmentTotalAmount:quote.total,installmentTotalShares:multiplyPair(tx.shares),installmentTotalPaid:multiplyPair(tx.paid),template:{...tx,id:null,datetime:null,recurringId:null,recurringGenerated:false}};
+      if (tx.fx) {
+        recurring.fxInstallment = {currency:tx.fx.currency,amount:quote.total,shares:multiplyPair(sourceTx.shares),paid:multiplyPair(sourceTx.paid)};
+        const totalTx = FinanceCore.convertTransaction({...sourceTx,amount:quote.total,shares:recurring.fxInstallment.shares,paid:recurring.fxInstallment.paid},tx.fx.currency,tx.fx.exchangeRateToTHB);
+        recurring.installmentTotalAmount = totalTx.amount; recurring.installmentTotalShares = totalTx.shares; recurring.installmentTotalPaid = totalTx.paid;
+      }
+      recurring.installmentTotalSplit = {...recurring.installmentTotalShares};
+      Object.assign(recurring.template,installmentPayment(recurring,1));
+    } else if (scheduleKind === 'monthly') {
+      recurring = {...existingRecurring,id:existingRecurring?.id || id(),kind:form.type === 'income' ? 'monthly-income' : 'monthly-expense',enabled:existingRecurring?.enabled !== false,frequency:'monthly',nextRun:date.toISOString(),dayOfMonth:Number($('monthlyDay').value),template:{...tx,id:null,datetime:null,recurringId:null,recurringGenerated:false}};
+    } else if (!existing && form.recurring && !(form.type === 'saving' && form.savingDirection === 'out')) {
+      const next = new Date($('nextRun').value);
+      if (!Number.isFinite(next.getTime()) || (!existingRecurring && next.getTime() <= Date.now())) return fieldError('nextRun','เลือกเวลารอบถัดไปหลังจากเวลาปัจจุบัน');
+      recurring = {...existingRecurring,id:existingRecurring?.id || id(),enabled:existingRecurring?.enabled !== false,frequency:$('freq').value,nextRun:next.toISOString(),dayOfMonth:next.getDate(),template:{...tx,id:null,datetime:null,recurringId:null,recurringGenerated:false}};
+    }
+  } catch (error) { return fieldError('amount',error.message); }
   savingTx = true; $('saveTxButton').disabled = true;
   const draftKey = currentDraftKey(), oldTx = existing ? clone(existing) : null, oldRecurring = existingRecurring ? clone(existingRecurring) : null;
   const generatedBefore = new Set(state.transactions.map(item => item.id)), scheduled = !!scheduleKind || !!existingRecurring;
@@ -1885,7 +1905,7 @@ function saveTx() {
     if (scheduled && recurring) generateDueTransactions(recurring);
     const newlyGeneratedIds = new Set(state.transactions.filter(item => !generatedBefore.has(item.id)).map(item => item.id));
     save(); removeDraft(draftKey); highlightTxId = tx.id; resetForm(); show(target,{replace:true,restore:!!existing || !!existingRecurring || (target === 'projects' && !!mobileUi().projectId),saved:true});
-    toastMsg(existingRecurring ? 'แก้ไขรายการประจำแล้ว รอบที่บันทึกไปแล้วยังคงเดิม' : existing ? 'บันทึกการแก้ไขแล้ว' : recurring ? 'บันทึกรายการประจำแล้ว' : `บันทึก ${money(amount)} แล้ว`,() => {
+    toastMsg(existingRecurring ? 'แก้ไขรายการประจำแล้ว รอบที่บันทึกไปแล้วยังคงเดิม' : existing ? 'บันทึกการแก้ไขแล้ว' : recurring ? 'บันทึกรายการประจำแล้ว' : `บันทึก ${transactionMoney(tx)} แล้ว`,() => {
       state.transactions = oldTx ? state.transactions.map(item => item.id === tx.id ? oldTx : item) : state.transactions.filter(item => existingRecurring ? !newlyGeneratedIds.has(item.id) : scheduled ? item.recurringId !== recurring.id : item.id !== tx.id);
       if (oldRecurring) state.recurring = state.recurring.map(item => item.id === oldRecurring.id ? oldRecurring : item);
       else if (recurring) state.recurring = state.recurring.filter(item => item.id !== recurring.id);
@@ -1896,10 +1916,11 @@ function saveTx() {
 }
 
 function editTx(txid) {
-  const tx = state.transactions.find(item => item.id === txid);
-  if (!tx || tx.type === 'settlement') return;
+  const stored = state.transactions.find(item => item.id === txid);
+  if (!stored || stored.type === 'settlement') return;
+  const tx = FinanceCore.sourceTransaction(stored);
   const origin = currentView() === 'add' ? route.from || 'history' : currentView();
-  resetForm(); form.editId = tx.id; setType(tx.type); renderPays(); renderSelects();
+  resetForm(); form.editId = tx.id; form.projectContext = tx.projectId || null; setType(tx.type); renderPays(); renderSelects();
   $('amount').value = Math.abs(tx.amount); $('dt').value = ldt(new Date(tx.datetime)); $('note').value = tx.note || ''; $('pay').value = tx.payment || state.settings.defaultPayment;
   if (tx.type !== 'saving') { $('cat').value = tx.category || ''; renderCats(); }
   if (tx.type === 'expense') {
@@ -1922,10 +1943,11 @@ function editTx(txid) {
 function editRecurring(recurringId) {
   const rec = state.recurring.find(item => item.id === recurringId);
   if (!rec || rec.kind === 'installment') return;
-  const tx = FinanceCore.normalizeTransaction(rec.template);
+  const tx = FinanceCore.sourceTransaction(FinanceCore.normalizeTransaction(rec.template));
   const origin = currentView() === 'add' ? route.from || 'settings' : currentView();
   resetForm();
   form.recurringEditId = rec.id;
+  form.projectContext = tx.projectId || null;
   setType(tx.type);
   const monthly = ['monthly-expense','monthly-income'].includes(rec.kind);
   form.monthly = monthly;
@@ -2242,7 +2264,7 @@ function renderProjects() {
     return;
   }
   const project=selected, personalSpent=projectSpend(project.id,false,user),grossSpent=projectSpend(project.id);
-  const totalBudget=Number(project.budgetTotal || project.budget || 0),personalBudget=Number(project.budgetShares?.[user] || 0);
+  const totalBudget=projectBudgetTHB(project),personalBudget=projectBudgetTHB(project,user);
   const months=[...new Set(projectTransactions(project.id).map(tx=>monthKey(tx.datetime)))].sort().reverse();
   let period=ledgerUi().periods.get(project.id) || 'all';
   if (period!=='all' && !months.includes(period)) {period='all';ledgerUi().periods.set(project.id,period);}
@@ -2253,7 +2275,7 @@ function renderProjects() {
   const detailsOpen=$('projectBudgetDetails')?.open || false;
   const scrollLeft=$('projectList').querySelector('.table-scroll')?.scrollLeft || 0;
   $('projectList').innerHTML=`<article class="project-card expanded" id="project_${esc(project.id)}"><div class="project-title"><h2 tabindex="-1">${esc(project.icon || '▣')} ${esc(project.name)}</h2><span class="status">${esc(statusLabel(project.status))}</span></div><div class="project-stat compact-project-stats"><div><small>ใช้ทั้งโปรเจกต์</small><b>${money(grossSpent)}</b></div><div><small>${totalBudget && grossSpent>totalBudget?'เกินงบรวม':'เหลืองบรวม'}</small><b>${totalBudget?money(Math.abs(totalBudget-grossSpent)):'ยังไม่ตั้งงบ'}</b></div></div>
-  <div class="project-detail" id="projectPanel_${esc(project.id)}"><div class="project-toolbar"><div class="field"><label for="projectPeriod_${esc(project.id)}" class="sr-only">ช่วงเวลาของโปรเจกต์นี้</label><select class="input" id="projectPeriod_${esc(project.id)}" onchange="setProjectPeriod(${jsArg(project.id)},this.value)"><option value="all" ${period==='all'?'selected':''}>ทุกช่วงเวลา</option>${months.map(month=>`<option value="${esc(month)}" ${period===month?'selected':''}>${esc(formatMonth(month))}</option>`).join('')}</select></div>${viewToggle('projects')}</div>
+  <p class="muted">${projectCurrencySummary(project)}</p><div class="project-detail" id="projectPanel_${esc(project.id)}"><div class="project-toolbar"><div class="field"><label for="projectPeriod_${esc(project.id)}" class="sr-only">ช่วงเวลาของโปรเจกต์นี้</label><select class="input" id="projectPeriod_${esc(project.id)}" onchange="setProjectPeriod(${jsArg(project.id)},this.value)"><option value="all" ${period==='all'?'selected':''}>ทุกช่วงเวลา</option>${months.map(month=>`<option value="${esc(month)}" ${period===month?'selected':''}>${esc(formatMonth(month))}</option>`).join('')}</select></div>${viewToggle('projects')}</div>
   <p class="project-period-summary" role="status">${esc(periodLabel)} · ${transactions.length} รายการ<br><small>รายจ่าย ${money(periodGross)} · ส่วนของ${esc(who(user))} ${money(periodShare)}</small></p>
   <div class="project-transactions">${transactionView(transactions,'projects','all',project.id)}</div>
   <details id="projectBudgetDetails" class="filter-panel" ${detailsOpen?'open':''}><summary>ดูรายละเอียดงบและหมวดหมู่</summary><p>งบและยอดสะสมตลอดโปรเจกต์</p><div class="personal-project-stat project-stat"><div><small>ส่วนของ${esc(who(user))}ทั้งหมด</small><b>${money(personalSpent)}</b></div><div><small>งบส่วนตัว</small><b>${personalBudget?money(personalBudget):'ยังไม่ตั้ง'}</b></div><div><small>งบรวม</small><b>${money(totalBudget)}</b></div></div><h3>หมวดรายจ่ายส่วนของ${esc(who(user))} · ${esc(periodLabel)}</h3>${Object.entries(categories).sort((a,b)=>b[1]-a[1]).map(([category,value])=>`<div class="chartrow"><span>${esc(category)}</span><div class="bar"><div style="width:${value/max*100}%"></div></div><b>${money(value)}</b></div>`).join('') || '<p class="empty">ไม่มีรายจ่ายส่วนของคุณในช่วงนี้</p>'}</details><div class="actions"><button class="soft" onclick="editProject(${jsArg(project.id)})">แก้ไขโปรเจกต์</button>${project.status!=='Archived'?`<button class="btn" onclick="archiveProject(${jsArg(project.id)})">เก็บเข้าคลัง</button>`:''}</div></div></article><div class="project-add-dock"><button class="primary" onclick="addProjectExpense(${jsArg(project.id)})">＋ เพิ่มรายการในโปรเจกต์นี้</button></div>`;
@@ -2262,22 +2284,28 @@ function renderProjects() {
 }
 
 function addProject() {
-  editingProjectId = null; $('projectModalTitle').textContent = 'เพิ่มโปรเจกต์'; $('projectSaveBtn').textContent = 'เพิ่มโปรเจกต์'; $('projectNameInput').value = ''; $('projectBudgetInput').value = ''; $('projectBudgetPaoInput').value = ''; $('projectBudgetTimInput').value = ''; $('projectIconInput').value = '✈️'; $('projectStatusInput').value = 'Planning'; updateProjectPreview(); openModal('projectModal','#projectNameInput');
+  editingProjectId = null; $('projectModalTitle').textContent = 'เพิ่มโปรเจกต์'; $('projectSaveBtn').textContent = 'เพิ่มโปรเจกต์'; $('projectNameInput').value = ''; $('projectBudgetInput').value = ''; $('projectBudgetPaoInput').value = ''; $('projectBudgetTimInput').value = ''; $('projectIconInput').value = '✈️'; $('projectStatusInput').value = 'Planning'; setProjectCurrencyFields(); updateProjectPreview(); openModal('projectModal','#projectNameInput');
 }
 
 function editProject(projectId) {
   const project = projectById(projectId); if (!project) return;
-  editingProjectId = projectId; $('projectModalTitle').textContent = 'แก้ไขโปรเจกต์'; $('projectSaveBtn').textContent = 'บันทึก'; $('projectNameInput').value = project.name; $('projectBudgetInput').value = project.budgetTotal || project.budget || ''; $('projectBudgetPaoInput').value = project.budgetShares?.Pao ?? ''; $('projectBudgetTimInput').value = project.budgetShares?.Tim ?? ''; $('projectIconInput').value = project.icon || '▣'; $('projectStatusInput').value = project.status || 'Planning'; updateProjectPreview(); openModal('projectModal','#projectNameInput');
+  editingProjectId = projectId; $('projectModalTitle').textContent = 'แก้ไขโปรเจกต์'; $('projectSaveBtn').textContent = 'บันทึก'; $('projectNameInput').value = project.name; $('projectBudgetInput').value = project.budgetTotal || project.budget || ''; $('projectBudgetPaoInput').value = project.budgetShares?.Pao ?? ''; $('projectBudgetTimInput').value = project.budgetShares?.Tim ?? ''; $('projectIconInput').value = project.icon || '▣'; $('projectStatusInput').value = project.status || 'Planning'; setProjectCurrencyFields(project); updateProjectPreview(); openModal('projectModal','#projectNameInput');
 }
 
 function updateProjectPreview() {
   const name = $('projectNameInput')?.value.trim() || 'ทริปพักผ่อน', icon = $('projectIconInput')?.value || '✈️', total = Number($('projectBudgetInput')?.value || 0), pao = Number($('projectBudgetPaoInput')?.value || 0), tim = Number($('projectBudgetTimInput')?.value || 0);
-  $('projectPreviewName').textContent = `${icon} ${name}`; $('projectPreviewBudget').textContent = `งบรวม ${money(total)} · ${who('Pao')} ${money(pao)} · ${who('Tim')} ${money(tim)} · ${statusLabel($('projectStatusInput')?.value || 'Planning')}`;
+  const currency = $('projectCurrencyInput').value, rate = Number($('projectRateInput').value);
+  $('projectPreviewName').textContent = `${icon} ${name}`; $('projectPreviewBudget').textContent = `งบรวม ${currencyMoney(total,currency)} · ${who('Pao')} ${currencyMoney(pao,currency)} · ${who('Tim')} ${currencyMoney(tim,currency)}${currency !== 'THB' && rate > 0 ? ' ≈ '+money(total*rate) : ''} · ${statusLabel($('projectStatusInput')?.value || 'Planning')}`;
 }
 
 function saveProjectModal() {
   clearFieldErrors($('projectModal'));
   const name = $('projectNameInput').value.trim(), total = parseMoney($('projectBudgetInput').value || '0');
+  const currency = $('projectCurrencyInput').value;
+  let exchangeRateToTHB;
+  try { exchangeRateToTHB = FinanceCore.exchangeRate(currency,$('projectRateInput').value); } catch (error) { return fieldError('projectRateInput',error.message); }
+  if (!Number.isSafeInteger(Math.round(total * exchangeRateToTHB * 100))) return fieldError('projectBudgetInput','งบเกินขนาดที่รองรับ');
+  if (editingProjectId && projectHasEntries(editingProjectId) && currency !== (projectById(editingProjectId).currency || 'THB')) return fieldError('projectCurrencyInput','Project มีรายการแล้ว เปลี่ยนสกุลเงินไม่ได้');
   let pao = $('projectBudgetPaoInput').value.trim() === '' ? null : parseMoney($('projectBudgetPaoInput').value), tim = $('projectBudgetTimInput').value.trim() === '' ? null : parseMoney($('projectBudgetTimInput').value);
   if (!name) return fieldError('projectNameInput','ใส่ชื่อโปรเจกต์');
   if (!Number.isFinite(total) || total < 0) return fieldError('projectBudgetInput','งบรวมต้องเป็นจำนวนที่ไม่ติดลบ');
@@ -2286,7 +2314,7 @@ function saveProjectModal() {
   if (pao !== null && tim === null) tim = FinanceCore.fromCents(FinanceCore.toCents(total)-FinanceCore.toCents(pao));
   if (tim !== null && pao === null) pao = FinanceCore.fromCents(FinanceCore.toCents(total)-FinanceCore.toCents(tim));
   if ((pao !== null || tim !== null) && (!Number.isFinite(pao) || !Number.isFinite(tim) || pao < 0 || tim < 0 || FinanceCore.toCents(pao)+FinanceCore.toCents(tim) !== FinanceCore.toCents(total))) return fieldError('projectBudgetPaoInput','งบของทั้งสองคนต้องรวมเท่ากับงบรวม');
-  const projectId = editingProjectId || id(), value = {id:projectId,name,budget:total,budgetTotal:total,budgetShares:pao === null ? null : {Pao:pao,Tim:tim},icon:$('projectIconInput').value || '▣',status:$('projectStatusInput').value || 'Planning'};
+  const projectId = editingProjectId || id(), value = {id:projectId,name,currency,exchangeRateToTHB,budget:total,budgetTotal:total,budgetShares:pao === null ? null : {Pao:pao,Tim:tim},icon:$('projectIconInput').value || '▣',status:$('projectStatusInput').value || 'Planning'};
   if (editingProjectId) state.projects = state.projects.map(project => project.id === projectId ? {...project,...value} : project); else state.projects.push(value);
   try { save(); closeProjectModal(); renderAll(); toastMsg('บันทึกโปรเจกต์แล้ว'); } catch (error) { fieldError('projectNameInput',error.message); }
 }
@@ -2341,7 +2369,7 @@ function renderSettings() {
   $('pocketSettings').innerHTML = state.pockets.map(pocket => `<div class="setrow"><div><b>${esc(pocket.icon || '💰')} ${esc(pocket.name)} <span class="badge">${esc(who(pocket.owner))}</span>${pocket.needsReview ? '<span class="badge review-badge">ควรตรวจสอบ</span>' : ''}</b><small class="muted" style="display:block">${money(pocketBalance(pocket.id))} / ${money(pocket.goal)}</small></div><button class="soft" onclick="editPocket(${jsArg(pocket.id)})">แก้</button></div>`).join('') || '<div class="empty">ยังไม่มีกระเป๋าเงินเก็บ</div>';
   $('recList').innerHTML = state.recurring.filter(rec => rec.kind !== 'installment').map(rec => { const name = rec.template.note || rec.template.category || 'รายการประจำ'; return `<div class="setrow"><div><b>↻ ${esc(name)} · ${money(Math.abs(FinanceCore.economicShare(rec.template,primaryUser())))}</b><small class="muted" style="display:block">${esc(typeLabel(rec.template.type))}ประจำ · ส่วนของ${who(primaryUser())} · ครั้งถัดไป ${new Date(rec.nextRun).toLocaleString('th-TH')}</small></div><div><button class="soft" onclick="editRecurring(${jsArg(rec.id)})" aria-label="แก้ไขรายการประจำ ${esc(name)}">แก้ไข</button> <button class="switch ${rec.enabled ? 'on' : ''}" onclick="toggleRec(${jsArg(rec.id)})" aria-label="เปิดหรือพักรายการประจำ ${esc(name)}" aria-pressed="${rec.enabled ? 'true' : 'false'}"></button> <button class="danger" onclick="delRec(${jsArg(rec.id)})" aria-label="ลบรายการประจำ ${esc(name)}">ลบ</button></div></div>`; }).join('') || '<div class="empty">ยังไม่มีรายการประจำ</div>';
   const book = budgetBook(); $('budSettings').innerHTML = `<div class="setrow"><div><b>งบรวมของ${esc(who(primaryUser()))}</b><small class="muted" style="display:block">ใช้จริง ${money(totals().expense)}</small></div><b>${money(book.overall)}</b></div>` + Object.entries(book.categories).map(([category,limit]) => `<div class="setrow"><div>${esc(category)}</div><b>${money(limit)}</b></div>`).join('');
-  $('projectSettings').innerHTML = state.projects.map(project => `<div class="setrow"><div><b>${esc(project.icon || '▣')} ${esc(project.name)}</b><small class="muted" style="display:block">งบรวม ${money(project.budgetTotal || project.budget)} · ส่วนของ${who(primaryUser())} ${project.budgetShares ? money(project.budgetShares[primaryUser()]) : 'ยังไม่ตั้ง'}</small></div><button class="soft" onclick="editProject(${jsArg(project.id)})">แก้</button></div>`).join('') || '<div class="empty">ยังไม่มีโปรเจกต์</div>';
+  $('projectSettings').innerHTML = state.projects.map(project => `<div class="setrow"><div><b>${esc(project.icon || '▣')} ${esc(project.name)}</b><small class="muted" style="display:block">งบรวม ${currencyMoney(project.budgetTotal || project.budget,project.currency)} · ส่วนของ${who(primaryUser())} ${project.budgetShares ? currencyMoney(project.budgetShares[primaryUser()],project.currency) : 'ยังไม่ตั้ง'}</small></div><button class="soft" onclick="editProject(${jsArg(project.id)})">แก้</button></div>`).join('') || '<div class="empty">ยังไม่มีโปรเจกต์</div>';
   $('themeSwitch').classList.toggle('on',state.settings.theme === 'dark'); $('homeIncomeSwitch').classList.toggle('on',state.settings.hideIncomeHome !== false); renderUserLabels();
 }
 
@@ -2367,6 +2395,7 @@ function openTx(txid) {
   else if (tx.type === 'saving') for (const allocation of FinanceCore.savingAllocations(tx)) fields.push([`${tx.direction === 'out' ? 'ถอนของ' : 'ออมของ'}${who(allocation.user)}`,`${money(allocation.amount)} · ${pocketById(allocation.pocketId)?.name || 'กระเป๋าเดิม'}`]);
   else fields.push(['คืนเงิน',`${who(tx.from)} → ${who(tx.to)}`]);
   const source = transactionSource(tx); if (source) fields.push(['ที่มา',source.label]);
+  if (tx.fx) fields.push(['ยอดต้นฉบับ',currencyMoney(tx.fx.amount,tx.fx.currency)],['เรทที่บันทึก',`1 ${tx.fx.currency} = ${tx.fx.exchangeRateToTHB} บาท`]);
   if (tx.projectId) fields.push(['โปรเจกต์',projectById(tx.projectId)?.name || 'โปรเจกต์เดิม']); if (tx.needsReview) fields.push(['สถานะ','รายการจากข้อมูลเดิม ควรตรวจสอบส่วนแบ่ง']);
   $('txDetailContent').innerHTML = `<dl class="tx-info">${fields.map(([name,value]) => `<div><dt>${esc(name)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`; $('txEditButton').hidden = tx.type === 'settlement'; $('txEditButton').setAttribute('aria-label','แก้ไข '+label); $('txDeleteButton').setAttribute('aria-label','ลบ '+label); openModal('txModal');
 }
@@ -2382,7 +2411,7 @@ function deleteTx(txid) {
 }
 
 function transactionExportRows() {
-  return [['datetime','type','gross_amount','category','payment','pao_share','tim_share','pao_paid','tim_paid','saving_direction','saving_allocations','project','settlement_from','settlement_to','needs_review','note'],...state.transactions.map(tx => { const shares = tx.type === 'expense' ? FinanceCore.expenseShares(tx) : tx.type === 'income' ? FinanceCore.incomeShares(tx) : {Pao:'',Tim:''}, paid = tx.type === 'expense' ? FinanceCore.expensePaid(tx) : {Pao:'',Tim:''}; return [tx.datetime,tx.type,tx.amount,tx.category || '',tx.payment || '',shares.Pao,shares.Tim,paid.Pao,paid.Tim,tx.direction || '',tx.type === 'saving' ? FinanceCore.savingAllocations(tx).map(item => `${item.user}:${item.amount}:${pocketById(item.pocketId)?.name || item.pocketId}`).join('|') : '',projectById(tx.projectId)?.name || '',tx.from || '',tx.to || '',tx.needsReview ? 'yes' : '',tx.note || '']; })];
+  return [['datetime','type','gross_amount','category','payment','pao_share','tim_share','pao_paid','tim_paid','saving_direction','saving_allocations','project','settlement_from','settlement_to','needs_review','note','source_currency','exchange_rate_to_thb','source_amount','source_shares','source_paid'],...state.transactions.map(tx => { const shares = tx.type === 'expense' ? FinanceCore.expenseShares(tx) : tx.type === 'income' ? FinanceCore.incomeShares(tx) : {Pao:'',Tim:''}, paid = tx.type === 'expense' ? FinanceCore.expensePaid(tx) : {Pao:'',Tim:''}; return [tx.datetime,tx.type,tx.amount,tx.category || '',tx.payment || '',shares.Pao,shares.Tim,paid.Pao,paid.Tim,tx.direction || '',tx.type === 'saving' ? FinanceCore.savingAllocations(tx).map(item => `${item.user}:${item.amount}:${pocketById(item.pocketId)?.name || item.pocketId}`).join('|') : '',projectById(tx.projectId)?.name || '',tx.from || '',tx.to || '',tx.needsReview ? 'yes' : '',tx.note || '',tx.fx?.currency || 'THB',tx.fx?.exchangeRateToTHB || 1,tx.fx?.amount ?? tx.amount,JSON.stringify(tx.fx?.shares || shares),JSON.stringify(tx.fx?.paid || paid)]; })];
 }
 
 function excelRawData() {
@@ -2397,6 +2426,9 @@ function excelRawData() {
     const pocketOwners = [...new Set(allocations.map(item => pocketById(item.pocketId)?.owner).filter(Boolean))].map(who).join(', ');
     return [Number.isNaN(date.getTime()) ? tx.datetime : date,monthKey(tx.datetime),typeLabel(tx.type),tx.note || tx.category || typeLabel(tx.type),Number(tx.amount) || 0,tx.category || null,tx.payment || null,shares.Pao,shares.Tim,paid.Pao,paid.Tim,tx.type === 'saving' ? (tx.direction === 'out' ? 'ถอนออก' : 'ออมเข้า') : null,savingDetail || null,pocketOwners || null,projectById(tx.projectId)?.name || null,tx.from ? who(tx.from) : null,tx.to ? who(tx.to) : null,source?.label || 'บันทึกเอง',tx.installmentNumber || null,tx.installmentTotal || null,tx.needsReview ? 'ใช่' : 'ไม่',tx.note || null,tx.id || null,tx.recurringId || null];
   });
+  headers.push('สกุลเงินต้นฉบับ','เรทเป็นบาท','ยอดต้นฉบับ','ส่วนแบ่งต้นฉบับ','ยอดจ่ายต้นฉบับ');
+  const byId = new Map(state.transactions.map(tx => [tx.id,tx]));
+  for (const row of rows) { const tx = byId.get(row[22]); row.push(tx.fx?.currency || 'THB',tx.fx?.exchangeRateToTHB || 1,tx.fx?.amount ?? tx.amount,JSON.stringify(tx.fx?.shares || tx.shares || {}),JSON.stringify(tx.fx?.paid || tx.paid || {})); }
   return {headers,rows};
 }
 
@@ -2474,8 +2506,8 @@ function addExcelRawData(workbook) {
     for (const column of ['E','H','I','J','K']) if (typeof sheet.getCell(`${column}${sheetRow}`).value === 'number') sheet.getCell(`${column}${sheetRow}`).numFmt = '"฿"#,##0.00;[Red]-"฿"#,##0.00';
     for (const column of ['S','T']) if (typeof sheet.getCell(`${column}${sheetRow}`).value === 'number') sheet.getCell(`${column}${sheetRow}`).numFmt = '0';
   });
-  sheet.autoFilter = {from:'A1',to:'X1'};
-  const widths = [20,11,12,28,16,18,20,18,18,19,19,16,38,20,20,16,16,24,10,12,14,30,24,24];
+  sheet.autoFilter = {from:'A1',to:'AC1'};
+  const widths = [20,11,12,28,16,18,20,18,18,19,19,16,38,20,20,16,16,24,10,12,14,30,24,24,16,16,18,28,28];
   widths.forEach((width,index) => { sheet.getColumn(index+1).width = width; });
   sheet.pageSetup = {orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:.2,right:.2,top:.4,bottom:.4,header:.2,footer:.2}};
 }
@@ -2558,7 +2590,7 @@ function viewToggle(scope) {
 
 function transactionPresentation(tx) {
   const label = tx.type === 'saving' ? (tx.direction === 'out' ? 'ถอนเงิน' : 'ออมเข้า') : tx.type === 'settlement' ? 'คืนเงิน' : typeLabel(tx.type);
-  return {label,title:tx.note || tx.category || label,date:new Date(tx.datetime).toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'}),gross:money(Math.abs(tx.amount)),share:tx.type === 'settlement' ? '—' : money(Math.abs(FinanceCore.economicShare(tx,primaryUser()))),direction:tx.type === 'settlement' ? `${who(tx.from)} → ${who(tx.to)}` : ''};
+  return {label,title:tx.note || tx.category || label,date:new Date(tx.datetime).toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'}),gross:transactionMoney(tx),share:tx.type === 'settlement' ? '—' : money(Math.abs(FinanceCore.economicShare(tx,primaryUser()))),direction:tx.type === 'settlement' ? `${who(tx.from)} → ${who(tx.to)}` : ''};
 }
 
 function transactionView(list,scope,mode = 'all',projectId = null) {
@@ -2603,11 +2635,71 @@ document.addEventListener('scroll',event => {
   mobileUi().tablePositions.set(key,table.scrollLeft);
 },true);
 function addProjectExpense(projectId) { openEntry('expense',{projectId}); }
+function currencyMoney(amount,currency = 'THB') {
+  return new Intl.NumberFormat('th-TH',{style:'currency',currency,minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(amount || 0));
+}
+function projectHasEntries(projectId) {
+  return state.transactions.some(tx => tx.projectId === projectId) || state.recurring.some(rec => rec.template.projectId === projectId);
+}
+function setProjectCurrencyFields(project = {}) {
+  $('projectCurrencyInput').value = project.currency || 'THB';
+  $('projectCurrencyInput').disabled = !!project.id && projectHasEntries(project.id);
+  $('projectRateInput').value = project.exchangeRateToTHB ?? 1;
+  changeProjectCurrency(false);
+}
+function changeProjectCurrency(reset = true) {
+  const currency = $('projectCurrencyInput').value;
+  $('projectRateField').hidden = currency === 'THB';
+  $('projectRateInput').disabled = currency === 'THB';
+  if (currency === 'THB') $('projectRateInput').value = 1;
+  else if (reset) $('projectRateInput').value = '';
+  $('projectRateLabel').textContent = `1 ${currency} = กี่บาท (THB)`;
+  for (const [field,label] of [['projectBudgetInput','งบรวมโปรเจกต์'],['projectBudgetPaoInput',`งบส่วนของ${who('Pao')}`],['projectBudgetTimInput',`งบส่วนของ${who('Tim')}`]]) document.querySelector(`label[for="${field}"]`).textContent = `${label} (${currency})`;
+  updateProjectPreview();
+}
+function entryExchange() {
+  if (!['expense','income'].includes(form.type)) return {currency:'THB',exchangeRateToTHB:1};
+  const existing = state.transactions.find(tx => tx.id === form.editId);
+  const projectId = form.type === 'expense' ? $('project').value || null : form.projectContext || existing?.projectId || null;
+  if (existing && existing.type === form.type && (existing.projectId || null) === projectId) return existing.fx || {currency:'THB',exchangeRateToTHB:1};
+  const project = projectById(projectId);
+  if (project) return {currency:project.currency || 'THB',exchangeRateToTHB:project.exchangeRateToTHB ?? 1};
+  const template = state.recurring.find(rec => rec.id === form.recurringEditId)?.template;
+  return template?.fx || {currency:'THB',exchangeRateToTHB:1};
+}
+function currentRate(tx) {
+  const project = projectById(tx.projectId);
+  return project && project.currency === tx.fx?.currency ? project.exchangeRateToTHB : tx.fx?.exchangeRateToTHB ?? 1;
+}
+function rebookTransaction(tx) {
+  return tx.fx ? FinanceCore.convertTransaction(FinanceCore.sourceTransaction(tx),tx.fx.currency,currentRate(tx)) : {...tx};
+}
+function entryMoney(amount) { return currencyMoney(amount,entryExchange().currency); }
+function updateExchangePreview() {
+  const fx = entryExchange(), amount = parseMoney($('amount').value) || 0;
+  const label = form.installment && !form.editId ? ($('installmentBasis').value === 'total' ? 'ยอดรวมที่ต้องผ่อน' : 'ยอดผ่อนต่อเดือน') : form.monthly && !form.editId ? (form.type === 'income' ? 'รับเดือนละ' : 'จ่ายเดือนละ') : 'จำนวนเงิน';
+  $('amountLabel').textContent = `${label} (${fx.currency === 'THB' ? 'บาท' : fx.currency})`;
+  $('entryExchangePreview').hidden = fx.currency === 'THB';
+  $('entryExchangePreview').textContent = `1 ${fx.currency} = ${fx.exchangeRateToTHB} บาท · ${entryMoney(amount)} = ${money(amount * fx.exchangeRateToTHB)} · ส่วนแบ่งและยอดจ่ายด้านล่างกรอกเป็น ${fx.currency}`;
+}
+function projectBudgetTHB(project,user = null) {
+  return FinanceCore.fromCents(FinanceCore.toCents(Number(user ? project.budgetShares?.[user] || 0 : project.budgetTotal ?? project.budget ?? 0) * (project.exchangeRateToTHB ?? 1)));
+}
+function projectCurrencySummary(project) {
+  const currency = project.currency || 'THB', budget = project.budgetTotal ?? project.budget ?? 0;
+  if (currency === 'THB') return 'ยอดทั้งหมดเป็นบาท (THB)';
+  const sourceSpent = state.transactions.filter(tx => tx.projectId === project.id && tx.type === 'expense' && tx.fx?.currency === currency).reduce((sum,tx) => sum + FinanceCore.toCents(tx.fx.amount),0) / 100;
+  return `งบ ${currencyMoney(budget,currency)} ≈ ${money(projectBudgetTHB(project))} · ใช้ไป ${currencyMoney(sourceSpent,currency)} · คงเหลือ ${currencyMoney(budget-sourceSpent,currency)} · เรทปัจจุบัน 1 ${currency} = ${project.exchangeRateToTHB} บาท · ยอดใช้จริงเงินบาทรวมตามเรทของแต่ละรายการ`;
+}
+function transactionMoney(tx) {
+  return tx.fx ? `${currencyMoney(tx.fx.amount,tx.fx.currency)} ≈ ${money(tx.amount)}` : money(Math.abs(tx.amount));
+}
 function syncEntryProjectLabel() {
   const label=$('entryProjectLabel'); if (!label) return;
   const selected=form.type==='saving' ? $('savingProject').value : form.type==='income' ? (form.projectContext || state.transactions.find(tx=>tx.id===form.editId)?.projectId) : $('project').value;
   const project=projectById(selected);
   label.hidden=!project; label.textContent=project ? 'บันทึกในโปรเจกต์: '+project.name : '';
+  if (currentView() === 'add') updateFormSummary();
 }
 document.addEventListener('change',syncEntryProjectLabel);
 function showAllHistory() { historyPeriod='all'; renderPeriodOptions(); clearHistoryFilters(); }
