@@ -224,3 +224,25 @@ test('monthly income creates a reusable schedule and records the due month', asy
   expect(sheetExport.tsv).toContain('datetime\ttype\tgross_amount');
   expect(sheetExport.tsv).toContain('\tincome\t30000\t');
 });
+
+test('mobile summary explains reimbursements and filters bills by person and project', async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await cleanStart(page);
+  await seedAccountingExample(page);
+  await page.evaluate(() => {
+    state.projects.push({id:'summary-trip',name:'ทริป',currency:'THB'});
+    state.transactions[0].projectId = 'summary-trip';
+    show('summary');
+    renderAll();
+  });
+  const summary = page.locator('#billSummary');
+  await expect(summary.locator('h2').first()).toContainText('300.00');
+  await expect(summary.locator('article')).toHaveCount(2);
+  await summary.locator('.summary-people button').first().click();
+  await expect(summary.locator('article')).toHaveCount(1);
+  await page.locator('#summaryByProject').click();
+  await expect(summary.locator('h2').first()).toContainText('500.00');
+  await expect(summary).toContainText('มื้อเย็นหารครึ่ง');
+  await expect(summary).not.toContainText('รถของติม');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+});

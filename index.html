@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 <title>Pao & Tim Money</title>
-<link rel="stylesheet" href="./styles.css?v=20261130-currency-pairs">
+<link rel="stylesheet" href="./styles.css?v=20261201-summary-20261130-currency-pairs">
 </head>
 <body>
 <div class="app">
@@ -138,10 +138,14 @@
 </section>
 
 <section id="summary" class="view">
-<div class="head"><div><h1 tabindex="-1">สรุปรายเดือน</h1><p>แยกเงินที่ใช้ เงินที่เก็บ และโปรเจกต์ออกจากกัน</p></div></div>
-<div class="period-control"><label for="summaryPeriod">เดือนที่แสดง</label><input id="summaryPeriod" class="input" type="month" data-period onchange="setPeriod(this.value)"></div><p class="muted">เหลือใช้ = รายรับ − รายจ่าย − เงินเก็บสุทธิของเดือนที่เลือก</p><div class="grid metrics"><div class="card"><div class="label">รายรับ</div><div class="value income" id="sInc"></div></div><div class="card"><div class="label">รายจ่าย</div><div class="value expense" id="sExp"></div></div><div class="card"><div class="label">เงินเก็บ</div><div class="value saving" id="sSav"></div></div><div class="card"><div class="label">เหลือใช้</div><div class="value" id="sAvail"></div></div></div>
+<div class="head"><h1 tabindex="-1">สรุปค่าใช้จ่าย</h1></div>
+<div class="summary-switch" role="group" aria-label="มุมมองสรุป"><button type="button" id="summaryMonthly" aria-pressed="true" onclick="switchSummary(false)">รายเดือน</button><button type="button" id="summaryByProject" aria-pressed="false" onclick="switchSummary(true)">รายโปรเจกต์</button></div>
+<div class="period-control" id="summaryMonthField"><label for="summaryPeriod">เดือนที่แสดง</label><input id="summaryPeriod" class="input" type="month" data-period onchange="setPeriod(this.value)"></div>
+<div class="period-control" id="summaryProjectField" hidden><label for="summaryProject">เลือกโปรเจกต์</label><select class="input" id="summaryProject" onchange="switchSummary(true)"></select></div>
+<div id="billSummary"></div>
+<details id="summaryMonthExtras" class="card"><summary>ภาพรวมรายเดือนของผู้ใช้หลักและยอดสะสม</summary><p class="muted">เหลือใช้ = รายรับ − รายจ่าย − เงินเก็บสุทธิของเดือนที่เลือก</p><div class="grid metrics"><div class="card"><div class="label">รายรับ</div><div class="value income" id="sInc"></div></div><div class="card"><div class="label">รายจ่าย</div><div class="value expense" id="sExp"></div></div><div class="card"><div class="label">เงินเก็บ</div><div class="value saving" id="sSav"></div></div><div class="card"><div class="label">เหลือใช้</div><div class="value" id="sAvail"></div></div></div>
 <div class="grid homegrid"><div class="grid"><div class="card"><div class="sect"><h3>ค่าใช้จ่ายตามหมวด</h3></div><div id="catChart"></div></div><div class="card"><div class="sect"><h3>ใช้จ่ายโปรเจกต์ในเดือนที่เลือก</h3></div><div id="projectChart"></div></div></div><div class="grid"><div class="card"><div class="sect"><h3>กระเป๋าเงินเก็บของ User หลัก</h3><span id="sRate" class="status"></span></div><div id="pocketSummary"></div></div><div class="card"><div class="sect"><h3>ส่วนตัว / หารกัน</h3></div><div id="ownerChart"></div><hr style="border:0;border-top:1px solid var(--line)"><div id="sumDebt"></div></div></div></div>
-</section>
+</details></section>
 
 <section id="projects" class="view">
 <div class="head"><div><h1 tabindex="-1">โปรเจกต์</h1><p>รวมรายจ่ายพิเศษเป็นเรื่อง ๆ โดยยังเก็บหมวดเดิมไว้</p></div><button class="primary" onclick="addProject()">＋ โปรเจกต์</button></div>
@@ -328,5 +332,5 @@
 <div id="txModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="txModalTitle" aria-hidden="true"><div class="modalcard" tabindex="-1"><div class="sect"><h2 id="txModalTitle">รายละเอียดรายการ</h2><button class="btn" onclick="closeModal('txModal')" aria-label="ปิดรายละเอียดรายการ">ปิด</button></div><div id="txDetailContent"></div><div class="actions"><button id="txDeleteButton" class="danger" onclick="deleteTx(detailTxId)">ลบรายการ</button><button id="txEditButton" class="primary" onclick="editFromDetail()">แก้ไขรายการ</button></div></div></div>
 <script src="./vendor/exceljs.min.js?v=4.4.0" defer></script>
 <script src="./finance-core.js?v=20261130-currency-pairs" defer></script>
-<script src="./app.js?v=20261130-currency-pairs" defer></script>
+<script src="./app.js?v=20261201-summary" defer></script>
 </body></html>

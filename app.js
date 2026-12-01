@@ -2237,6 +2237,7 @@ function renderHome() {
 }
 
 function renderSummary() {
+  renderBillSummary();
   const user = primaryUser(), value = totals(), expenses = currentMonthTx().filter(tx => tx.type === 'expense' && FinanceCore.economicShare(tx,user) > 0);
   $('sInc').textContent = money(value.income); $('sExp').textContent = money(value.expense); $('sSav').textContent = money(value.saving); $('sAvail').textContent = money(value.available); $('sRate').textContent = `อัตราเงินเก็บ ${value.rate.toFixed(1)}%`;
   const categories = {}; expenses.forEach(tx => categories[tx.category] = (categories[tx.category] || 0)+FinanceCore.economicShare(tx,user));
@@ -2776,3 +2777,70 @@ document.addEventListener('focusin',event => {
     if (bounds.bottom > Math.min(bottom,dock)-12) event.target.scrollIntoView({block:'center',behavior:'smooth'});
   },300);
 });
+function switchSummary(projectMode) {
+  $('summaryByProject').setAttribute('aria-pressed', String(projectMode));
+  $('summaryMonthly').setAttribute('aria-pressed', String(!projectMode));
+  $('billSummary').dataset.person = '';
+  renderBillSummary();
+}
+
+function filterSummaryPerson(person) {
+  const container = $('billSummary');
+  container.dataset.person = container.dataset.person === person ? '' : person;
+  renderBillSummary();
+}
+
+function renderBillSummary() {
+  const projectMode = $('summaryByProject').getAttribute('aria-pressed') === 'true';
+  $('summaryMonthField').hidden = projectMode;
+  $('summaryProjectField').hidden = !projectMode;
+  $('summaryMonthExtras').hidden = projectMode;
+  const selector = $('summaryProject'), selected = selector.value;
+  selector.innerHTML = state.projects.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  if (state.projects.some(p => p.id === selected)) selector.value = selected;
+  const project = projectMode && projectById(selector.value);
+  const container = $('billSummary');
+  if (projectMode && !project) {
+    container.innerHTML = '<div class="card">ยังไม่มีโปรเจกต์ <button class="soft" onclick="show(\'projects\')">ไปหน้าโปรเจกต์</button></div>';
+    return;
+  }
+  const list = projectMode ? state.transactions.filter(tx => tx.projectId === project.id) : currentMonthTx();
+  const groups = new Map();
+  for (const stored of list) {
+    if (!['expense','settlement'].includes(stored.type)) continue;
+    const unit = projectMode ? stored.fx?.currency || 'THB' : 'THB';
+    if (!groups.has(unit)) groups.set(unit, []);
+    groups.get(unit).push(projectMode ? FinanceCore.sourceTransaction(stored) : stored);
+  }
+  if (!groups.size) groups.set(project?.currency || 'THB', []);
+  const scope = projectMode ? project.name + ' · ตั้งแต่เริ่มโปรเจกต์' : selectedMonth;
+  container.innerHTML = [...groups].map(([unit, rows]) => renderBillGroup(scope, unit, rows, container.dataset.person)).join('');
+}
+
+function renderBillGroup(scope, unit, rows, person) {
+  const cash = value => currencyMoney(value, unit);
+  const users = ['Pao','Tim'];
+  const known = rows.filter(tx => !tx.needsReview);
+  const missing = rows.length - known.length;
+  const net = FinanceCore.debtFor(known);
+  const heading = !rows.length ? 'ยังไม่มีรายการในช่วงนี้' : !known.length ? 'ยังคำนวณยอดคืนไม่ได้' :
+    !net ? 'หักกันแล้วพอดี' : who(net > 0 ? 'Tim' : 'Pao') + ' ต้องคืน ' + who(net > 0 ? 'Pao' : 'Tim') + ' ' + cash(Math.abs(net));
+  const bills = rows.filter(tx => tx.type === 'expense').sort((a,b) => new Date(b.datetime) - new Date(a.datetime));
+  const sum = (list, get) => FinanceCore.fromCents(list.reduce((n, tx) => n + FinanceCore.toCents(get(tx)), 0));
+  const expenses = known.filter(tx => tx.type === 'expense');
+  const people = users.map(user => `<button type="button" class="btn" aria-pressed="${person === user}" onclick="filterSummaryPerson('${user}')"><b>${esc(who(user))}</b><span>จ่ายไปแล้ว ${cash(sum(expenses, tx => FinanceCore.expensePaid(tx)[user]))}</span><span>ส่วนที่รับผิดชอบ ${cash(sum(expenses, tx => FinanceCore.expenseShares(tx)[user]))}</span></button>`).join('');
+  const visible = bills.filter(tx => !person || FinanceCore.expensePaid(tx)[person] || FinanceCore.expenseShares(tx)[person]);
+  const detail = visible.map(tx => {
+    const paid = FinanceCore.expensePaid(tx), shares = FinanceCore.expenseShares(tx);
+    const payer = users.filter(u => paid[u]).map(u => esc(who(u)) + 'จ่าย ' + cash(paid[u])).join(' · ');
+    return `<article class="summary-bill"><div class="detail-head"><b>${esc(tx.note || tx.category || 'รายจ่าย')}</b><b>${cash(tx.amount)}</b></div><small>${new Date(tx.datetime).toLocaleDateString('th-TH')} · ${payer}</small><div>${users.map(u => 'ส่วนของ' + esc(who(u)) + ' ' + cash(shares[u])).join(' · ')}</div>${tx.needsReview ? '<strong>รอตรวจสอบส่วนแบ่ง</strong>' : ''}</article>`;
+  }).join('');
+  const refunds = known.filter(tx => tx.type === 'settlement').map(tx => `<div>${esc(who(tx.from))} คืน ${esc(who(tx.to))} ${cash(tx.amount)}</div>`).join('');
+  const advances = users.map((u,i) => esc(who(u)) + 'ออกแทน' + esc(who(users[1-i])) + ' ' + cash(sum(expenses, tx => Math.max(0, FinanceCore.debtDeltaPao(tx) * (i ? -1 : 1))))).join(' · ');
+  const categories = new Map();
+  for (const tx of bills) {
+    const key = tx.category || 'ไม่ระบุหมวด';
+    categories.set(key, (categories.get(key) || 0) + FinanceCore.toCents(tx.amount));
+  }
+  return `<div class="card summary-answer"><small>${esc(scope)} · ${esc(unit)}</small><h2>${esc(heading)}</h2>${rows.length ? advances : ''}${refunds}${missing ? '<p>ยอดคืนและยอดรายคนคิดเฉพาะรายการที่ตรวจสอบแล้ว · รอตรวจสอบ ' + missing + ' รายการ</p>' : ''}</div><div class="card"><h2>แต่ละคนจ่ายอะไรบ้าง</h2><div class="summary-people">${people}</div><h3>${person ? 'บิลของ' + esc(who(person)) : 'บิลทั้งหมด'} · ${visible.length} บิล</h3>${detail || '<p>ยังไม่มีบิล</p>'}</div><details class="card"><summary>รายจ่ายตามหมวด · ${cash(sum(bills, tx => tx.amount))}</summary>${[...categories].map(([k,v]) => '<div class="detail-head"><span>' + esc(k) + '</span><b>' + cash(FinanceCore.fromCents(v)) + '</b></div>').join('')}</details>`;
+}

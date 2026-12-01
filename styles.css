@@ -195,3 +195,11 @@ body[data-view=add] .fab{display:none}
  .saving-allocation-grid{grid-template-columns:minmax(0,1fr)}
  .ledger-tabs{position:sticky;top:0;z-index:8;box-shadow:0 5px 12px rgba(38,49,44,.06)}
 }
+#summary [hidden]{display:none!important}
+.summary-switch,.summary-people{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.summary-switch button,.summary-people button{min-height:44px;white-space:normal;overflow-wrap:anywhere}
+.summary-switch button[aria-pressed=true],.summary-people button[aria-pressed=true]{background:var(--text);color:var(--card)}
+.summary-people button{display:grid;text-align:left;gap:4px}
+#billSummary .card,#summaryMonthExtras{margin:12px 0;overflow-wrap:anywhere}
+.summary-bill{border-top:1px solid var(--line);padding:10px 0}
+.summary-answer h2{font-size:clamp(1.4rem,5vw,2rem);margin:8px 0}
