@@ -1995,7 +1995,7 @@ function renderUserLabels() {
   if (!state?.settings?.users) return;
   const primary = primaryUser(), partner = partnerUser();
   $('brandName').textContent = `${userName('Pao')} & ${userName('Tim')} Money`;
-  $('homeTitle').textContent = `ภาพรวมของ${who(primary)}`;
+  $('homeTitle').textContent = `บัญชีของ${who(primary)}`;
   $('expenseLabel').textContent = `รายจ่ายของ${who(primary)}`;
   $('expenseHint').textContent = `รวมส่วนของ${who(primary)}ในรายการหาร`;
   $('debtTitle').textContent = `ระหว่าง${who('Pao')} & ${who('Tim')}`;
@@ -2227,12 +2227,12 @@ function renderHome() {
   $('monthLabel').textContent = formatMonth(selectedMonth); $('homeMetrics').classList.toggle('privacy-on',hideIncome); $('availableCard').hidden = hideIncome; $('incomeCard').hidden = hideIncome;
   $('available').textContent = money(value.available); $('income').textContent = money(value.income); $('expense').textContent = money(value.expense); $('saving').textContent = money(value.saving); $('rate').textContent = hideIncome ? '' : `อัตราเงินเก็บ ${value.rate.toFixed(1)}%`;
   const recent = currentMonthTx().filter(tx => tx.type !== 'settlement' && Math.abs(FinanceCore.economicShare(tx,primary)) > .001 && (!hideIncome || tx.type !== 'income')).sort((a,b) => new Date(b.datetime)-new Date(a.datetime)).slice(0,6);
-  $('recent').innerHTML = recent.map(tx => txrow(tx,primary,'mine')).join('') || '<div class="empty">ยังไม่มีรายการของ User หลักในเดือนนี้<br><button class="soft" onclick="openAdd()">＋ เพิ่มรายการแรก</button></div>';
+  $('recent').innerHTML = recent.map(tx => txrow(tx,primary,'mine')).join('') || '<div class="empty">ยังไม่มีรายการของ ผู้ใช้หลักในเดือนนี้<br><button class="soft" onclick="openAdd()">＋ เพิ่มรายการแรก</button></div>';
   const unique = []; for (const tx of recent) { if (!unique.some(item => item.type === tx.type && item.note === tx.note)) unique.push(tx); if (unique.length === 4) break; }
-  $('quick').innerHTML = unique.map(tx => `<div class="quick"><button class="quick-main" onclick="quickAddNow('${tx.id}')"><b>${icon(tx)} ${esc(tx.note || tx.category || 'เงินเก็บ')}</b><small>${money(Math.abs(FinanceCore.economicShare(tx,primary)))} · ส่วนของ${who(primary)}</small></button><button class="quick-edit" onclick="quickAdd('${tx.id}')">แก้ก่อนบันทึก</button></div>`).join('') || '<div class="empty">รายการที่ใช้ซ้ำของ User หลักจะมาอยู่ตรงนี้</div>';
+  $('quick').innerHTML = unique.map(tx => `<div class="quick"><button class="quick-main" onclick="quickAddNow('${tx.id}')"><b>${icon(tx)} ${esc(tx.note || tx.category || 'เงินเก็บ')}</b><small>${money(Math.abs(FinanceCore.economicShare(tx,primary)))} · ส่วนของ${who(primary)}</small></button><button class="quick-edit" onclick="quickAdd('${tx.id}')">แก้ก่อนบันทึก</button></div>`).join('') || '<div class="empty">รายการที่ใช้ซ้ำของ ผู้ใช้หลักจะมาอยู่ตรงนี้</div>';
   renderPockets();
   const recurring = state.recurring.filter(rec => rec.kind !== 'installment' && rec.enabled && Math.abs(FinanceCore.economicShare(rec.template,primary)) > .001 && (!hideIncome || rec.template.type !== 'income')).sort((a,b) => new Date(a.nextRun)-new Date(b.nextRun)).slice(0,4);
-  $('homeRecurring').innerHTML = recurring.map(rec => { const typeClass = rec.template.type === 'income' ? 'income' : rec.template.type === 'expense' ? 'expense' : 'saving'; return `<div class="setrow"><div><b>↻ ${esc(rec.template.note || rec.template.category || 'เงินเก็บ')}</b><small class="muted" style="display:block">${esc(typeLabel(rec.template.type))}ประจำ · ครั้งถัดไป ${new Date(rec.nextRun).toLocaleDateString('th-TH')}</small></div><b class="${typeClass}">${money(Math.abs(FinanceCore.economicShare(rec.template,primary)))}</b></div>`; }).join('') || '<div class="empty">ยังไม่มีรายการประจำของ User หลัก</div>';
+  $('homeRecurring').innerHTML = recurring.map(rec => { const typeClass = rec.template.type === 'income' ? 'income' : rec.template.type === 'expense' ? 'expense' : 'saving'; return `<div class="setrow"><div><b>↻ ${esc(rec.template.note || rec.template.category || 'เงินเก็บ')}</b><small class="muted" style="display:block">${esc(typeLabel(rec.template.type))}ประจำ · ครั้งถัดไป ${new Date(rec.nextRun).toLocaleDateString('th-TH')}</small></div><b class="${typeClass}">${money(Math.abs(FinanceCore.economicShare(rec.template,primary)))}</b></div>`; }).join('') || '<div class="empty">ยังไม่มีรายการประจำของ ผู้ใช้หลัก</div>';
   renderBudget(); renderDebt(); renderHomeProjects();
 }
 
@@ -2276,10 +2276,10 @@ function renderProjects() {
   const detailsOpen=$('projectBudgetDetails')?.open || false;
   const scrollLeft=$('projectList').querySelector('.table-scroll')?.scrollLeft || 0;
   $('projectList').innerHTML=`<article class="project-card expanded" id="project_${esc(project.id)}"><div class="project-title"><h2 tabindex="-1">${esc(project.icon || '▣')} ${esc(project.name)}</h2><span class="status">${esc(statusLabel(project.status))}</span></div><div class="project-stat compact-project-stats"><div><small>ใช้ทั้งโปรเจกต์</small><b>${money(grossSpent)}</b></div><div><small>${totalBudget && grossSpent>totalBudget?'เกินงบรวม':'เหลืองบรวม'}</small><b>${totalBudget?money(Math.abs(totalBudget-grossSpent)):'ยังไม่ตั้งงบ'}</b></div></div>
-  <p class="muted">${projectCurrencySummary(project)}</p><div class="project-detail" id="projectPanel_${esc(project.id)}"><div class="project-toolbar"><div class="field"><label for="projectPeriod_${esc(project.id)}" class="sr-only">ช่วงเวลาของโปรเจกต์นี้</label><select class="input" id="projectPeriod_${esc(project.id)}" onchange="setProjectPeriod(${jsArg(project.id)},this.value)"><option value="all" ${period==='all'?'selected':''}>ทุกช่วงเวลา</option>${months.map(month=>`<option value="${esc(month)}" ${period===month?'selected':''}>${esc(formatMonth(month))}</option>`).join('')}</select></div>${viewToggle('projects')}</div>
+  <button class="soft project-summary-link" onclick="openProjectSummary(${jsArg(project.id)})">ดูว่าใครต้องคืนใคร</button><div class="project-detail" id="projectPanel_${esc(project.id)}"><div class="project-toolbar"><div class="field"><label for="projectPeriod_${esc(project.id)}" class="sr-only">ช่วงเวลาของโปรเจกต์นี้</label><select class="input" id="projectPeriod_${esc(project.id)}" onchange="setProjectPeriod(${jsArg(project.id)},this.value)"><option value="all" ${period==='all'?'selected':''}>ทุกช่วงเวลา</option>${months.map(month=>`<option value="${esc(month)}" ${period===month?'selected':''}>${esc(formatMonth(month))}</option>`).join('')}</select></div>${viewToggle('projects')}</div>
   <p class="project-period-summary" role="status">${esc(periodLabel)} · ${transactions.length} รายการ<br><small>รายจ่าย ${money(periodGross)} · ส่วนของ${esc(who(user))} ${money(periodShare)}</small></p>
   <div class="project-transactions">${transactionView(transactions,'projects','all',project.id)}</div>
-  <details id="projectBudgetDetails" class="filter-panel" ${detailsOpen?'open':''}><summary>ดูรายละเอียดงบและหมวดหมู่</summary><p>งบและยอดสะสมตลอดโปรเจกต์</p><div class="personal-project-stat project-stat"><div><small>ส่วนของ${esc(who(user))}ทั้งหมด</small><b>${money(personalSpent)}</b></div><div><small>งบส่วนตัว</small><b>${personalBudget?money(personalBudget):'ยังไม่ตั้ง'}</b></div><div><small>งบรวม</small><b>${money(totalBudget)}</b></div></div><h3>หมวดรายจ่ายส่วนของ${esc(who(user))} · ${esc(periodLabel)}</h3>${Object.entries(categories).sort((a,b)=>b[1]-a[1]).map(([category,value])=>`<div class="chartrow"><span>${esc(category)}</span><div class="bar"><div style="width:${value/max*100}%"></div></div><b>${money(value)}</b></div>`).join('') || '<p class="empty">ไม่มีรายจ่ายส่วนของคุณในช่วงนี้</p>'}</details><div class="actions"><button class="soft" onclick="editProject(${jsArg(project.id)})">แก้ไขโปรเจกต์</button>${project.status!=='Archived'?`<button class="btn" onclick="archiveProject(${jsArg(project.id)})">เก็บเข้าคลัง</button>`:''}</div></div></article><div class="project-add-dock"><button class="primary" onclick="addProjectExpense(${jsArg(project.id)})">＋ เพิ่มรายการในโปรเจกต์นี้</button></div>`;
+  <details id="projectBudgetDetails" class="filter-panel" ${detailsOpen?'open':''}><summary>ดูรายละเอียดงบและหมวดหมู่</summary><p class="muted">${projectCurrencySummary(project)}</p><div class="personal-project-stat project-stat"><div><small>ส่วนของ${esc(who(user))}ทั้งหมด</small><b>${money(personalSpent)}</b></div><div><small>งบส่วนตัว</small><b>${personalBudget?money(personalBudget):'ยังไม่ตั้ง'}</b></div><div><small>งบรวม</small><b>${money(totalBudget)}</b></div></div><h3>หมวดรายจ่ายส่วนของ${esc(who(user))} · ${esc(periodLabel)}</h3>${Object.entries(categories).sort((a,b)=>b[1]-a[1]).map(([category,value])=>`<div class="chartrow"><span>${esc(category)}</span><div class="bar"><div style="width:${value/max*100}%"></div></div><b>${money(value)}</b></div>`).join('') || '<p class="empty">ไม่มีรายจ่ายส่วนของคุณในช่วงนี้</p>'}</details><div class="actions"><button class="soft" onclick="editProject(${jsArg(project.id)})">แก้ไขโปรเจกต์</button>${project.status!=='Archived'?`<button class="btn" onclick="archiveProject(${jsArg(project.id)})">เก็บเข้าคลัง</button>`:''}</div></div></article><div class="project-add-dock"><button class="primary" onclick="addProjectExpense(${jsArg(project.id)})">＋ เพิ่มรายการในโปรเจกต์นี้</button></div>`;
   const scroll=$('projectList').querySelector('.table-scroll'); if(scroll)scroll.scrollLeft=scrollLeft;
   restoreTablePosition('project_'+project.id);
 }
@@ -2380,7 +2380,7 @@ function saveBudget() {
 function renderInstallments() {
   const user = primaryUser(), plans = state.recurring.filter(rec => rec.kind === 'installment');
   const row = (rec,manage) => { const remaining = rec.totalInstallments-rec.completedInstallments, balance = installmentRemaining(rec), nextShare = FinanceCore.economicShare(rec.template,user), controls = manage ? `<div class="installment-actions">${remaining ? `<button class="soft" onclick="toggleRec(${jsArg(rec.id)})">${rec.enabled ? 'พัก' : 'ทำต่อ'}</button>` : ''}<button class="danger" onclick="delRec(${jsArg(rec.id)})">${remaining ? 'ยกเลิกแผน' : 'ลบแผน'}</button></div>` : ''; return `<div class="installment-row"><div class="detail-head"><b>${esc(rec.template.note || rec.template.category || 'รายการผ่อน')}</b><b class="expense">${money(balance)}</b></div><small class="muted">ส่วนของ${who(user)}งวดถัดไป ${money(nextShare)} · ยอดเต็ม ${money(rec.template.amount)}</small><div class="progress"><div style="width:${rec.completedInstallments/rec.totalInstallments*100}%"></div></div><div class="detail-head"><span>เหลือ ${remaining} / ${rec.totalInstallments} งวด</span><span class="muted">บันทึกแล้ว ${rec.completedInstallments} งวด</span></div>${controls}</div>`; };
-  const active = plans.filter(rec => rec.completedInstallments < rec.totalInstallments && Math.abs(FinanceCore.economicShare(rec.template,user)) > .001); $('homeInstallments').innerHTML = active.map(rec => row(rec,false)).join('') || '<p class="empty">ยังไม่มีรายการผ่อนของ User หลัก</p>'; if (plans.length) $('homeInstallments').innerHTML += '<button class="btn" onclick="openSettingsSection(\'installmentList\')">จัดการรายการผ่อน</button>'; $('installmentList').innerHTML = plans.map(rec => row(rec,true)).join('') || '<p class="empty">ยังไม่มีรายการผ่อน</p>';
+  const active = plans.filter(rec => rec.completedInstallments < rec.totalInstallments && Math.abs(FinanceCore.economicShare(rec.template,user)) > .001); $('homeInstallments').innerHTML = active.map(rec => row(rec,false)).join('') || '<p class="empty">ยังไม่มีรายการผ่อนของ ผู้ใช้หลัก</p>'; if (plans.length) $('homeInstallments').innerHTML += '<button class="btn" onclick="openSettingsSection(\'installmentList\')">จัดการรายการผ่อน</button>'; $('installmentList').innerHTML = plans.map(rec => row(rec,true)).join('') || '<p class="empty">ยังไม่มีรายการผ่อน</p>';
 }
 
 function renderSettings() {
@@ -2475,7 +2475,7 @@ function addExcelSummary(workbook) {
 
   sheet.mergeCells('A1:D1');
   const title = sheet.getCell('A1'); title.value = 'สรุปรายรับรายจ่าย'; title.font = {name:'Aptos Display',size:20,bold:true,color:{argb:'FFFFFFFF'}}; title.fill = {type:'pattern',pattern:'solid',fgColor:{argb:'FF0F766E'}}; title.alignment = {vertical:'middle',horizontal:'left'}; sheet.getRow(1).height = 34;
-  sheet.addRow(['เดือนที่สรุป',formatMonth(selectedMonth),'User หลัก',who(user)]);
+  sheet.addRow(['เดือนที่สรุป',formatMonth(selectedMonth),'ผู้ใช้หลัก',who(user)]);
   sheet.addRow(['สร้างไฟล์เมื่อ',new Date(),'จำนวนรายการในเดือน',monthTransactions.length]);
   sheet.addRow([]);
   const metricHeader = sheet.addRow(['ภาพรวมของ '+who(user),'จำนวนเงิน (บาท)','ความหมาย']); styleExcelHeader(metricHeader);
@@ -2777,6 +2777,12 @@ document.addEventListener('focusin',event => {
     if (bounds.bottom > Math.min(bottom,dock)-12) event.target.scrollIntoView({block:'center',behavior:'smooth'});
   },300);
 });
+function openProjectSummary(projectId) {
+  show('summary',{from:'projects'});
+  $('summaryProject').value = projectId;
+  switchSummary(true);
+}
+
 function switchSummary(projectMode) {
   $('summaryByProject').setAttribute('aria-pressed', String(projectMode));
   $('summaryMonthly').setAttribute('aria-pressed', String(!projectMode));

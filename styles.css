@@ -229,3 +229,79 @@ body[data-view=add] .fab{display:none}
  body[data-view=home] .fab {display:none}
  .record-more summary {min-height:44px}
 }
+
+/* Shared ledger: paper, ink, rules, and bookcloth. */
+:root {
+  --bg:#f3eee4; --card:#fffdf7; --soft:#f1eadc; --text:#322b24; --muted:#706453;
+  --line:#d8cdbb; --sage:#754531; --sage2:#f2dfce; --debt:#443b31;
+  --income:#35644e; --expense:#954329; --saving:#365d78; --shadow:0 3px 10px #4e38230a;
+  --cover:#733e2c; --cover-ink:#fff5e6; --cover-rule:#a57963; --rule:#b9a58d;
+}
+[data-theme=dark] {
+  --bg:#201e1b; --card:#2a2723; --soft:#38322c; --text:#f6edde; --muted:#c7b9a8;
+  --line:#51483e; --sage:#e5ae8a; --sage2:#49382e; --debt:#40362d;
+  --income:#a6d0b4; --expense:#f2ae91; --saving:#a9cce4; --shadow:none;
+  --cover:#4c3027; --cover-ink:#fff1df; --cover-rule:#886a57; --rule:#786959;
+}
+body {font-family:"Leelawadee UI","Thonburi","Noto Sans Thai","Segoe UI",sans-serif}
+.shell {max-width:1060px}
+.view>.head {border-bottom:1px solid var(--rule);padding-bottom:14px;margin-bottom:16px}
+.view>.head h1 {font-size:clamp(1.65rem,4vw,2.35rem);font-weight:720;line-height:1.25}
+.view>.head p {color:var(--muted);margin:5px 0 0}
+.card,.modalcard,.filter-panel {background:var(--card);border-color:var(--line);border-radius:10px;box-shadow:var(--shadow)}
+.card h2,.card h3 {line-height:1.45}
+.input,.choice,.btn,.soft,.primary,.segment button {border-radius:8px}
+.primary,.record-expense,.fab {background:var(--cover);border-color:var(--cover);color:var(--cover-ink)}
+:is(button,input,select,textarea,summary):focus-visible {outline:3px solid var(--saving);outline-offset:2px}
+.value,.number,.summary-bill b,.project-open b {font-variant-numeric:tabular-nums}
+.side {background:var(--card);border-inline-end:1px solid var(--rule)}
+.logo {background:var(--cover);color:var(--cover-ink);border-radius:4px 10px 10px 4px;border-inline-start:4px double var(--cover-rule)}
+.nav button.active,.bottom button.active {background:var(--sage2);color:var(--text)}
+.bottom {background:var(--card);border-top-color:var(--rule)}
+.bottom button.active .nav-label {font-weight:800}
+.account-month {padding:clamp(14px,3vw,28px);border-radius:6px 18px 18px 6px;background:var(--cover);color:var(--cover-ink);border-inline-start:7px double var(--cover-rule)}
+.account-month .period-control {display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 14px;color:inherit}
+.account-month .period-control label {color:inherit}
+.account-month input {width:auto;min-width:0;max-width:65%;min-height:40px}
+#homeMetrics {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border-top:1px solid var(--cover-rule)}
+#homeMetrics.privacy-on {grid-template-columns:minmax(0,1fr)}
+#homeMetrics .go-card {padding:12px 8px 0 0;border:0;border-radius:0;box-shadow:none;background:transparent;color:inherit}
+#homeMetrics .go-card:first-child {grid-column:1/-1;padding:14px 0;border-bottom:1px solid var(--cover-rule)}
+#homeMetrics .label,#homeMetrics .value,#homeMetrics .muted {color:inherit}
+#homeMetrics .go-card:first-child .value {font-size:clamp(1.9rem,6vw,3rem)}
+#homeMetrics .go-card:not(:first-child) .value {font-size:clamp(.98rem,2.7vw,1.42rem)}
+#home .entry-launcher {margin:10px 0 18px;padding:12px;border-radius:10px}
+#home .entry-launcher .record-expense {border-radius:8px;background:var(--cover)}
+.record-actions button {border:1px solid var(--line);background:var(--card)}
+.record-more summary {color:var(--muted)}
+#debtCard {background:var(--debt);color:#fff5e8}
+#historyList,.project-detail-page .card,#billSummary .card {border-top:2px solid var(--rule)}
+.date-heading,.bill-list-heading {border-bottom:1px solid var(--line);color:var(--muted)}
+.summary-bill {padding:14px 0}
+.summary-bill .detail-head>b:last-child {text-align:right}
+.report-controls,.settings-index {display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;margin-bottom:14px}
+.report-controls .summary-switch {flex:1 1 225px;margin:0;padding:4px;background:var(--soft);border-radius:10px}
+.report-controls .period-control {flex:1 1 180px;margin:0}
+.summary-switch button {border:0;background:transparent;color:var(--text)}
+.summary-switch button[aria-pressed=true],.summary-people button[aria-pressed=true] {background:var(--cover);color:var(--cover-ink)}
+#billSummary .summary-answer {background:var(--card);border-inline-start:5px solid var(--sage);border-top:1px solid var(--line)}
+.summary-answer h2 {color:var(--sage)}
+.project-overview {border-inline-start:5px double var(--rule)}
+.project-open {padding:8px 2px}
+#transactionForm {max-width:840px;margin:auto}
+#transactionForm .amount-field {background:var(--soft);border-inline-start:4px solid var(--sage);border-radius:4px 10px 10px 4px}
+#transactionForm .amount-field input {font-variant-numeric:tabular-nums}
+.core-fields,.entry-defaults {padding-top:14px;border-top:1px solid var(--line)}
+.settings-index button {min-height:44px}
+#settings .card {scroll-margin-block-start:18px}
+@media(max-width:900px){
+  .main {padding-inline:14px}
+  .view>.head {padding-bottom:12px}
+  #home .entry-launcher {grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)}
+  #home .entry-launcher .record-expense {font-size:1rem}
+  .bottom button {border-radius:8px}
+}
+@media(max-width:380px){
+  #home .entry-launcher {grid-template-columns:1fr}
+  #homeMetrics {grid-template-columns:repeat(2,minmax(0,1fr))}
+}

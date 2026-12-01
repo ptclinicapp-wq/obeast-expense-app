@@ -262,3 +262,25 @@ test('daily entry and planning shortcuts work from the mobile home screen', asyn
   await expect(home.locator('#budgetCard')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 });
+
+test('ledger redesign opens the selected project summary and remains readable at phone width', async ({page}) => {
+  await page.setViewportSize({width:375,height:812});
+  await cleanStart(page);
+  await seedAccountingExample(page);
+  await page.evaluate(() => {
+    state.projects.push({id:'first',name:'ทริปแรก',currency:'THB'}, {id:'second',name:'ทริปถัดไป',currency:'THB'});
+    state.transactions[0].projectId = 'second';
+    openProject('second');
+  });
+  await page.getByRole('button',{name:'ดูว่าใครต้องคืนใคร'}).click();
+  await expect(page.locator('#summaryProject')).toHaveValue('second');
+  await expect(page.locator('.summary-answer')).toContainText('500.00');
+  for (const theme of ['light','dark']) {
+    await page.evaluate(theme => { state.settings.theme = theme; applyTheme(); },theme);
+    for (const view of ['home','history','summary','projects','settings','add']) {
+      await page.evaluate(view => view === 'add' ? openEntry('expense') : show(view),view);
+      await expect(page.locator('#'+view)).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    }
+  }
+});
