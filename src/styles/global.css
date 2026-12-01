@@ -1147,3 +1147,32 @@ a:focus-visible {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+.summary-page { max-width: 860px; margin-inline: auto; overflow-wrap: anywhere; }
+.summary-page h2 { font-size: 1.18rem; margin: 0 0 12px; }
+.summary-page h3 { font-size: 1rem; }
+.summary-page summary { cursor: pointer; font-weight: 700; }
+.summary-tools { display: flex; align-items: end; gap: 18px; flex-wrap: wrap; margin-bottom: 18px; }
+.summary-tools label { display: grid; gap: 4px; min-width: 0; max-width: 100%; font-size: .86rem; }
+.summary-tools .input { min-width: 0; max-width: 100%; }
+.summary-switch { display: flex; padding: 4px; border-radius: 14px; background: var(--soft); border: 1px solid var(--line); }
+.summary-switch button { padding: 8px 18px; border: 0; border-radius: 10px; background: transparent; color: var(--text); }
+.summary-switch button[aria-pressed="true"] { background: var(--text); color: var(--card); }
+.summary-result { background: var(--sage2); padding: clamp(18px, 4vw, 32px); }
+.summary-result h2 { font-size: clamp(1.5rem, 5vw, 2.4rem); margin: 8px 0; }
+.summary-result p, .summary-bill p { margin: 5px 0 0; }
+.summary-people, .summary-metrics { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.summary-people button { display: grid; gap: 6px; padding: 13px; border: 1px solid var(--line); background: var(--soft); color: var(--text); border-radius: 12px; text-align: left; }
+.summary-people button[aria-pressed="true"] { border-color: var(--sage); box-shadow: inset 0 0 0 1px var(--sage); }
+.summary-people strong { font-size: 1.15rem; }
+.summary-people span, .summary-metrics div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; }
+.summary-ledger-head, .summary-bill > div { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; }
+.summary-bill { padding: 12px 0; border-top: 1px solid var(--line); }
+.summary-bill small { color: var(--muted); }
+.summary-bill:last-child { padding-bottom: 0; }
+.summary-metrics div { padding: 10px; background: var(--soft); border-radius: 8px; }
+@media (max-width: 520px) {
+  .summary-tools { display: grid; gap: 10px; }
+  .summary-switch button { flex: 1; }
+  .summary-people span, .summary-metrics div { display: grid; }
+}

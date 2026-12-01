@@ -25,27 +25,36 @@ export function defaultExpenseProject(data: Pick<AppData, "appSettings" | "proje
   return data.projects.find((item) => item.id === id && item.status !== "Archived" && item.status !== "Completed");
 }
 
+export function expenseShares(transaction: TransactionRecord) {
+  const { split, owner, amount } = transaction;
+  if (split && Number.isFinite(split.paoShare) && Number.isFinite(split.timShare) &&
+      split.paoShare >= 0 && split.timShare >= 0 &&
+      Math.abs(split.paoShare + split.timShare - amount) <= 0.01) {
+    // Assign the remaining fraction to Tim so displayed shares add up to the bill.
+    const totalCents = Math.round(amount * 100);
+    const paoCents = Math.min(totalCents, Math.round((split.paoShare + Number.EPSILON) * 100));
+    return { Pao: paoCents / 100, Tim: (totalCents - paoCents) / 100 };
+  }
+  if (owner === "Pao") return { Pao: amount, Tim: 0 };
+  if (owner === "Tim") return { Pao: 0, Tim: amount };
+  return null;
+}
+
 export function calculateCoupleBalance(transactions: TransactionRecord[]) {
-  return transactions
-    .filter((transaction) => transaction.type === "expense")
-    .reduce(
-      (balance, transaction) => {
-        const paoShare = transaction.split?.paoShare ?? 0;
-        const timShare = transaction.split?.timShare ?? 0;
-
-        if (transaction.payer === "Pao" && timShare > 0) {
-          balance.timOwesPao += timShare;
-        }
-
-        if (transaction.payer === "Tim" && paoShare > 0) {
-          balance.paoOwesTim += paoShare;
-        }
-
-        balance.net = balance.timOwesPao - balance.paoOwesTim;
-        return balance;
-      },
-      { timOwesPao: 0, paoOwesTim: 0, net: 0 },
-    );
+  let timOwesPaoCents = 0;
+  let paoOwesTimCents = 0;
+  for (const transaction of transactions) {
+    if (transaction.type !== "expense") continue;
+    const shares = expenseShares(transaction);
+    if (!shares) continue;
+    if (transaction.payer === "Pao") timOwesPaoCents += Math.round(shares.Tim * 100);
+    if (transaction.payer === "Tim") paoOwesTimCents += Math.round(shares.Pao * 100);
+  }
+  return {
+    timOwesPao: timOwesPaoCents / 100,
+    paoOwesTim: paoOwesTimCents / 100,
+    net: (timOwesPaoCents - paoOwesTimCents) / 100,
+  };
 }
 
 export function summarizeMonth(transactions: TransactionRecord[]) {
@@ -176,16 +185,10 @@ export function responsibilityByCategory(
     const row = totals.get(categoryId) ?? { categoryId, amount: 0, pao: 0, tim: 0, unassigned: 0 };
     row.amount += transaction.amount;
 
-    const split = transaction.split;
-    if (split && Number.isFinite(split.paoShare) && Number.isFinite(split.timShare) &&
-      split.paoShare >= 0 && split.timShare >= 0 &&
-      Math.abs(split.paoShare + split.timShare - transaction.amount) <= 0.01) {
-      row.pao += split.paoShare;
-      row.tim += split.timShare;
-    } else if (transaction.owner === "Pao") {
-      row.pao += transaction.amount;
-    } else if (transaction.owner === "Tim") {
-      row.tim += transaction.amount;
+    const shares = expenseShares(transaction);
+    if (shares) {
+      row.pao += shares.Pao;
+      row.tim += shares.Tim;
     } else {
       row.unassigned += transaction.amount;
     }

@@ -362,51 +362,6 @@ const missingByKey = <T extends { key: string }>(records: T[], existingKeys: Set
   records.filter((record) => !existingKeys.has(record.key));
 
 export async function seedDatabase() {
-  const [
-    categories,
-    paymentMethods,
-    projects,
-    pockets,
-    budgets,
-    transactionsCount,
-    recurringCount,
-    settings,
-  ] = await Promise.all([
-    db.categories.toArray(),
-    db.paymentMethods.toArray(),
-    db.projects.toArray(),
-    db.savingsPockets.toArray(),
-    db.budgets.toArray(),
-    db.transactions.count(),
-    db.recurringRules.count(),
-    db.appSettings.toArray(),
-  ]);
-
-  const categorySeeds = missingById(
-    defaultCategories(),
-    new Set(categories.map((record) => record.id)),
-  );
-  const paymentSeeds = missingById(
-    defaultPaymentMethods(),
-    new Set(paymentMethods.map((record) => record.id)),
-  );
-  const projectSeeds = missingById(
-    defaultProjects().filter((project) => !settings.some((setting) => setting.key === `deletedProject:${project.id}` && setting.value === true)),
-    new Set(projects.map((record) => record.id)),
-  );
-  const pocketSeeds = missingById(
-    defaultPockets(),
-    new Set(pockets.map((record) => record.id)),
-  );
-  const budgetSeeds = missingById(
-    defaultBudgets(),
-    new Set(budgets.map((record) => record.id)),
-  );
-  const settingSeeds = missingByKey(
-    defaultSettings(),
-    new Set(settings.map((record) => record.key)),
-  );
-
   await db.transaction(
     "rw",
     [
@@ -420,6 +375,51 @@ export async function seedDatabase() {
       db.appSettings,
     ],
     async () => {
+      const [
+        categories,
+        paymentMethods,
+        projects,
+        pockets,
+        budgets,
+        transactionsCount,
+        recurringCount,
+        settings,
+      ] = await Promise.all([
+        db.categories.toArray(),
+        db.paymentMethods.toArray(),
+        db.projects.toArray(),
+        db.savingsPockets.toArray(),
+        db.budgets.toArray(),
+        db.transactions.count(),
+        db.recurringRules.count(),
+        db.appSettings.toArray(),
+      ]);
+
+      const categorySeeds = missingById(
+        defaultCategories(),
+        new Set(categories.map((record) => record.id)),
+      );
+      const paymentSeeds = missingById(
+        defaultPaymentMethods(),
+        new Set(paymentMethods.map((record) => record.id)),
+      );
+      const projectSeeds = missingById(
+        defaultProjects().filter((project) => !settings.some((setting) => setting.key === `deletedProject:${project.id}` && setting.value === true)),
+        new Set(projects.map((record) => record.id)),
+      );
+      const pocketSeeds = missingById(
+        defaultPockets(),
+        new Set(pockets.map((record) => record.id)),
+      );
+      const budgetSeeds = missingById(
+        defaultBudgets(),
+        new Set(budgets.map((record) => record.id)),
+      );
+      const settingSeeds = missingByKey(
+        defaultSettings(),
+        new Set(settings.map((record) => record.key)),
+      );
+
       if (categorySeeds.length) await db.categories.bulkAdd(categorySeeds);
       if (paymentSeeds.length) await db.paymentMethods.bulkAdd(paymentSeeds);
       if (projectSeeds.length) await db.projects.bulkAdd(projectSeeds);

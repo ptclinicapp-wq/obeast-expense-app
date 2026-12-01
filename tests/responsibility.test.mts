@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { responsibilityByCategory } from "../src/domain/finance.ts";
+import { calculateCoupleBalance, expenseShares, responsibilityByCategory } from "../src/domain/finance.ts";
 import type { TransactionRecord } from "../src/types/models.ts";
 
 const expense = (id: string, amount: number, overrides: Partial<TransactionRecord> = {}): TransactionRecord => ({
@@ -54,4 +54,24 @@ test("returns empty totals when there are no expenses", () => {
   assert.deepEqual(responsibilityByCategory([], []), {
     rows: [], total: 0, pao: 0, tim: 0, unassigned: 0,
   });
+});
+
+test("settles only known cross-person shares and supports old single-owner bills", () => {
+  const records = [
+    expense("custom", 600, { split: { mode: "custom", paoShare: 100, timShare: 500 } }),
+    expense("personal", 150, { payer: "Tim", owner: "Pao", split: null }),
+    expense("unknown payer", 400, { payer: null }),
+    expense("unknown split", 800, { split: null }),
+    expense("own bill", 500, { owner: "Pao", split: null }),
+    expense("saving", 300, { type: "saving" }),
+  ];
+  assert.deepEqual(calculateCoupleBalance(records), { timOwesPao: 500, paoOwesTim: 150, net: 350 });
+});
+
+test("odd-cent bills reconcile to the displayed total and equal advances cancel", () => {
+  const bill = expense("odd", 10.01);
+  const shares = expenseShares(bill)!;
+  assert.equal(Math.round(shares.Pao * 100) + Math.round(shares.Tim * 100), 1001);
+  const offset = expense("offset", shares.Tim, { owner: "Pao", split: null, payer: "Tim" });
+  assert.equal(calculateCoupleBalance([bill, offset]).net, 0);
 });

@@ -1,197 +1,114 @@
-import { useState } from "react";
+﻿import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useAppData } from "@/db/hooks";
-import { monthKey } from "@/domain/dates";
+import { formatDate, monthKey } from "@/domain/dates";
 import {
-  calculateCoupleBalance,
-  formatMoney,
-  transactionsInCurrency,
-  monthTransactions,
-  pocketBalance,
-  projectSpending,
-  responsibilityByCategory,
-  summarizeMonth,
+  calculateCoupleBalance, categoryName, expenseShares, formatMoney, monthTransactions,
+  pocketBalance, responsibilityByCategory, summarizeMonth, transactionsInCurrency,
 } from "@/domain/finance";
-import type { Currency } from "@/types/models";
+import type { Currency, Person } from "@/types/models";
 
-const percent = (amount: number, total: number) =>
-  `${(total > 0 ? (amount / total) * 100 : 0).toFixed(1)}%`;
+const people = ["Pao", "Tim"] as const;
+const names = { Pao: "เปา", Tim: "ติม" };
+
+function settlement(net: number, currency: Currency) {
+  if (!net) return "หักกันแล้วพอดี";
+  const direction = net > 0 ? "ติมต้องคืนเปา" : "เปาต้องคืนติม";
+  return direction + " " + formatMoney(Math.abs(net), currency);
+}
 
 export function SummaryScreen() {
-  const [selectedProjectId, setSelectedProjectId] = useState("");
   const data = useAppData();
-  const bahtTransactions = transactionsInCurrency(data.transactions, "THB");
-  const month = monthKey();
-  const transactions = monthTransactions(bahtTransactions, month);
-  const summary = summarizeMonth(transactions);
-  const selectedProject = data.projects.find((project) => project.id === selectedProjectId);
-  const currency: Currency = selectedProject?.currency ?? "THB";
-  const responsibilityTransactions = selectedProject
-    ? transactionsInCurrency(data.transactions, currency).filter(
-        (transaction) => transaction.projectId === selectedProject.id,
-      )
-    : transactions;
-  const responsibility = responsibilityByCategory(responsibilityTransactions, data.categories);
+  const [mode, setMode] = useState<"month" | "project">("month");
+  const [month, setMonth] = useState(() => monthKey());
+  const [projectId, setProjectId] = useState("");
+  const [person, setPerson] = useState<Person | null>(null);
+  const monthly = mode === "month";
+  const project = data.projects.find((item) => item.id === projectId) ?? data.projects[0];
+  const currency = monthly ? "THB" : project?.currency ?? "THB";
   const money = (amount: number) => formatMoney(amount, currency);
-  const projectRows = data.projects
-    .map((project) => ({
-      project,
-      amount: projectSpending(project.id, transactions),
-    }))
-    .filter((row) => row.amount > 0)
-    .sort((a, b) => b.amount - a.amount);
-  const maxProject = Math.max(1, ...projectRows.map((row) => row.amount));
-  const balance = calculateCoupleBalance(bahtTransactions);
+  const baht = transactionsInCurrency(data.transactions, "THB");
+  const transactions = monthly ? monthTransactions(baht, month)
+    : transactionsInCurrency(data.transactions, currency).filter((item) => project && item.projectId === project.id);
+  const bills = transactions.filter((item) => item.type === "expense")
+    .sort((a, b) => b.datetime.localeCompare(a.datetime))
+    .map((item) => ({ item, shares: expenseShares(item) }));
+  const incomplete = bills.filter(({ item, shares }) => !item.payer || !shares).length;
+  const visible = person ? bills.filter(({ item, shares }) => item.payer === person || (shares?.[person] ?? 0) > 0) : bills;
+  const balance = calculateCoupleBalance(transactions);
+  const categories = responsibilityByCategory(transactions, data.categories);
+  const summary = summarizeMonth(transactions);
+  const scope = monthly ? new Intl.DateTimeFormat("th-TH", { month: "long", year: "numeric" })
+    .format(new Date(month + "-01T12:00:00")) : project?.name;
+  const metrics = [
+    ["รายรับ", summary.income], ["รายจ่าย", summary.expense],
+    ["เงินเก็บ", summary.saving], ["เหลือใช้", summary.available],
+  ] as const;
 
-  return (
-    <section className="view active">
-      <div className="head">
-        <div>
-          <h1>สรุปเดือนนี้</h1>
-          <p>แยกเงินที่ใช้ เงินที่เก็บ และ Project ออกจากกัน</p>
-        </div>
+  return <section className="view active summary-page">
+    <header className="head"><h1>สรุปค่าใช้จ่าย</h1></header>
+    <div className="summary-tools">
+      <div className="summary-switch" role="group" aria-label="มุมมองสรุป">
+        <button type="button" aria-pressed={monthly} onClick={() => { setMode("month"); setPerson(null); }}>รายเดือน</button>
+        <button type="button" aria-pressed={!monthly} onClick={() => { setMode("project"); setPerson(null); }}>รายโปรเจกต์</button>
       </div>
-
-      <p className="muted">รายรับ รายจ่าย และเงินเก็บด้านล่างเป็นยอดเงินบาทของเดือนนี้</p>
-      <div className="grid metrics">
-        <div className="card">
-          <div className="label">รายรับ</div>
-          <div className="value income">{formatMoney(summary.income)}</div>
-        </div>
-        <div className="card">
-          <div className="label">รายจ่าย</div>
-          <div className="value expense">{formatMoney(summary.expense)}</div>
-        </div>
-        <div className="card">
-          <div className="label">เงินเก็บ</div>
-          <div className="value saving">{formatMoney(summary.saving)}</div>
-        </div>
-        <div className="card">
-          <div className="label">เหลือใช้</div>
-          <div className="value">{formatMoney(summary.available)}</div>
-        </div>
-      </div>
-
-      <div className="card responsibility-card">
-        <div className="sect responsibility-heading">
-          <div>
-            <h2>ใครรับผิดชอบค่าใช้จ่ายเท่าไหร่</h2>
-            <p className="muted">แยกตามหมวด • เปอร์เซ็นต์เทียบกับรายจ่ายทั้งหมดในมุมมองนี้</p>
+      {monthly ? <label>เดือนที่แสดง<input type="month" className="input" value={month}
+        onChange={(event) => { setMonth(event.target.value || monthKey()); setPerson(null); }} /></label>
+        : project && <label>เลือกโปรเจกต์<select className="input" value={project.id}
+          onChange={(event) => { setProjectId(event.target.value); setPerson(null); }}>
+          {data.projects.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.currency ?? "THB"})</option>)}
+        </select></label>}
+    </div>
+    {!monthly && !project ? <div className="card"><p>ยังไม่มีโปรเจกต์ให้สรุป</p><Link to="/projects">ไปสร้างโปรเจกต์</Link></div> :
+      <div className="grid">
+        <section className="card summary-result" aria-live="polite">
+          <div>{scope} · {monthly ? "เงินบาท" : "ตั้งแต่เริ่มโปรเจกต์ · " + currency}</div>
+          <h2>{!bills.length ? (monthly ? "เดือนนี้ยังไม่มีรายจ่าย" : "โปรเจกต์นี้ยังไม่มีรายจ่าย")
+            : incomplete === bills.length ? "ยังคำนวณยอดคืนไม่ได้" : settlement(balance.net, currency)}</h2>
+          {bills.length > incomplete && <p>เปาออกแทนติม {money(balance.timOwesPao)} · ติมออกแทนเปา {money(balance.paoOwesTim)}</p>}
+          {incomplete > 0 && <p>ข้อมูลไม่ครบ {incomplete} บิล · ยอดคืนคิดเฉพาะบิลที่ระบุคนจ่ายและส่วนแบ่งครบ</p>}
+        </section>
+        <section className="card">
+          <h2>แต่ละคนจ่ายอะไรบ้าง</h2>
+          <div className="summary-people">
+            {people.map((who) => <button type="button" key={who} aria-pressed={person === who}
+              onClick={() => setPerson(person === who ? null : who)}>
+              <strong>{names[who]}</strong>
+              <span>จ่ายไปแล้ว <b>{money(bills.reduce((sum, { item }) => sum + (item.payer === who ? item.amount : 0), 0))}</b></span>
+              <span>ส่วนที่รับผิดชอบ <b>{money(who === "Pao" ? categories.pao : categories.tim)}</b></span>
+            </button>)}
           </div>
-          <label className="responsibility-filter">
-            <span>ดูยอดของ</span>
-            <select className="input" value={selectedProject?.id ?? ""} onChange={(event) => setSelectedProjectId(event.target.value)}>
-              <option value="">ภาพรวมเดือนนี้ (บาท)</option>
-              {data.projects.map((project) => (
-                <option value={project.id} key={project.id}>
-                  {project.name} ({project.currency ?? "THB"})
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        {selectedProject && <p className="muted responsibility-period">ยอดสะสมตั้งแต่เริ่มโปรเจกต์ • {selectedProject.name}</p>}
-        <div className="responsibility-totals">
-          <div><span>รายจ่ายทั้งหมด</span><strong>{money(responsibility.total)}</strong><small>{responsibility.total > 0 ? "100%" : "0%"} ของมุมมองนี้</small></div>
-          <div><span>เปารับผิดชอบ</span><strong>{money(responsibility.pao)}</strong><small>{percent(responsibility.pao, responsibility.total)} ของทั้งหมด</small></div>
-          <div><span>ติมรับผิดชอบ</span><strong>{money(responsibility.tim)}</strong><small>{percent(responsibility.tim, responsibility.total)} ของทั้งหมด</small></div>
-          {responsibility.unassigned > 0 && <div><span>ยังไม่ระบุผู้รับผิดชอบ</span><strong>{money(responsibility.unassigned)}</strong><small>{percent(responsibility.unassigned, responsibility.total)} ของทั้งหมด</small></div>}
-        </div>
-        {responsibility.rows.length ? (
-          <div className="responsibility-list">
-            {responsibility.rows.map((row) => (
-              <div className="responsibility-row" key={row.categoryId}>
-                <div className="responsibility-row-title">
-                  <b>{row.category ? `${row.category.icon} ${row.category.name}` : "ไม่ระบุหมวด"}</b>
-                  <span>{money(row.amount)} <small>({percent(row.amount, responsibility.total)})</small></span>
-                </div>
-                <div className="responsibility-bar" aria-hidden="true">
-                  <span className="pao" style={{ width: percent(row.pao, responsibility.total) }} />
-                  <span className="tim" style={{ width: percent(row.tim, responsibility.total) }} />
-                  {row.unassigned > 0 && <span className="unassigned" style={{ width: percent(row.unassigned, responsibility.total) }} />}
-                </div>
-                <div className="responsibility-shares">
-                  <span><i className="pao" />เปา {money(row.pao)} <small>({percent(row.pao, responsibility.total)})</small></span>
-                  <span><i className="tim" />ติม {money(row.tim)} <small>({percent(row.tim, responsibility.total)})</small></span>
-                  {row.unassigned > 0 && <span><i className="unassigned" />ยังไม่ระบุ {money(row.unassigned)} <small>({percent(row.unassigned, responsibility.total)})</small></span>}
-                </div>
-              </div>
-            ))}
+          <div className="summary-ledger-head"><h3>{person ? "บิลของ" + names[person] : "บิลทั้งหมด"} · {visible.length} บิล</h3>
+            {person && <button className="soft" type="button" onClick={() => setPerson(null)}>ดูทุกบิล</button>}
           </div>
-        ) : <p className="muted responsibility-empty">ยังไม่มีรายจ่ายในมุมมองนี้</p>}
-      </div>
-
-      <div className="grid homegrid">
-        <div className="grid">
-          <div className="card">
-            <div className="sect">
-              <h3>Project Spend เดือนนี้ (บาท)</h3>
-            </div>
-            {projectRows.length ? (
-              projectRows.map(({ project, amount }) => (
-                <div className="chartrow" key={project.id}>
-                  <span>
-                    {project.icon} {project.name}
-                  </span>
-                  <div className="bar">
-                    <div style={{ width: `${(amount / maxProject) * 100}%` }} />
-                  </div>
-                  <b>{formatMoney(amount)}</b>
-                </div>
-              ))
-            ) : (
-              <span className="muted">เดือนนี้ยังไม่มี Project spend</span>
-            )}
-          </div>
-        </div>
-
-        <div className="grid">
-          <div className="card">
-            <div className="sect">
-              <h3>Savings Pockets</h3>
-              <span className="status">
-                Savings rate {(summary.savingsRate * 100).toFixed(1)}%
-              </span>
-            </div>
-            {data.savingsPockets.map((pocket) => {
-              const balanceAmount = pocketBalance(pocket, data.transactions);
-              const progress = pocket.targetAmount
-                ? Math.min(100, (balanceAmount / pocket.targetAmount) * 100)
-                : 0;
-              return (
-                <div className="detail-row" key={pocket.id}>
-                  <div className="detail-head">
-                    <div>
-                      <b>
-                        {pocket.icon} {pocket.name}
-                      </b>
-                      <small className="muted">
-                        เป้าหมาย {formatMoney(pocket.targetAmount)}
-                      </small>
-                    </div>
-                    <b>{formatMoney(balanceAmount)}</b>
-                  </div>
-                  <div className="progress saving-progress">
-                    <div style={{ width: `${progress}%` }} />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="card">
-            <div className="sect">
-              <h3>ยอดค้างกันสะสม (บาท)</h3>
-            </div>
-            <div>
-              {balance.net === 0
-                ? "ไม่มีใครค้างใคร"
-                : balance.net > 0
-                  ? `ติมค้างเปา ${formatMoney(balance.net)}`
-                  : `เปาค้างติม ${formatMoney(Math.abs(balance.net))}`}
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
+          {visible.map(({ item, shares }) => <article key={item.id} className="summary-bill">
+            <div><strong>{item.note || categoryName(data, item.categoryId) || "รายจ่าย"}</strong><b>{money(item.amount)}</b></div>
+            <small>{formatDate(item.datetime)} · {item.payer ? names[item.payer] + "จ่ายเต็ม" : "ยังไม่ระบุคนจ่าย"}</small>
+            <p>{shares ? "ส่วนของเปา " + money(shares.Pao) + " · ส่วนของติม " + money(shares.Tim) : "ยังไม่ระบุส่วนแบ่ง"}</p>
+          </article>)}
+          {!visible.length && <p className="muted">ไม่มีบิลในรายการนี้</p>}
+        </section>
+        <details className="card"><summary>รายจ่ายตามหมวด · {money(categories.total)}</summary>
+          {categories.rows.map((row) => <div className="summary-bill" key={row.categoryId}>
+            <div><strong>{row.category?.name ?? "ไม่ระบุหมวด"}</strong><b>{money(row.amount)}</b></div>
+            <p>เปา {money(row.pao)} · ติม {money(row.tim)}{row.unassigned > 0 && " · ยังไม่ระบุ " + money(row.unassigned)}</p>
+          </div>)}
+          {!categories.rows.length && <p>ยังไม่มีรายจ่าย</p>}
+        </details>
+        {monthly && <>
+          <section className="card"><h2>ภาพรวมเดือน{scope}</h2><div className="summary-metrics">
+            {metrics.map(([label, amount]) => <div key={label}><span>{label}</span><b>{money(amount)}</b></div>)}
+          </div></section>
+          <details className="card"><summary>ยอดสะสมทุกเดือน · เงินบาท</summary>
+            <h3>ยอดคืนจากบิลที่ข้อมูลครบ</h3><p>{settlement(calculateCoupleBalance(baht).net, "THB")}</p>
+            <h3>กระเป๋าเงินเก็บสะสม</h3>
+            {data.savingsPockets.map((pocket) => <div className="summary-bill" key={pocket.id}>
+              <div><strong>{pocket.icon} {pocket.name}</strong><b>{money(pocketBalance(pocket, baht))}</b></div>
+              <small>เป้าหมาย {money(pocket.targetAmount)}</small>
+            </div>)}
+            {!data.savingsPockets.length && <p>ยังไม่มีกระเป๋าเงินเก็บ</p>}
+          </details>
+        </>}
+      </div>}
+  </section>;
 }

@@ -43,3 +43,10 @@ test("delete detaches all references, preserves money and stays deleted after se
   assert.equal((await db.appSettings.get("defaultProjectId"))?.value, "unrelated");
   await db.delete();
 });
+
+test("concurrent first launches finish seeding a fresh database", async () => {
+  await db.open();
+  await Promise.all([seedDatabase(), seedDatabase()]);
+  assert.ok(await db.transactions.count() > 0);
+  await db.delete();
+});
