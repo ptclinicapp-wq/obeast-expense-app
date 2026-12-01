@@ -246,3 +246,19 @@ test('mobile summary explains reimbursements and filters bills by person and pro
   await expect(summary).not.toContainText('รถของติม');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 });
+
+test('daily entry and planning shortcuts work from the mobile home screen', async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await cleanStart(page);
+  const home = page.locator('#home');
+  await home.getByRole('button',{name:'จดรายจ่าย',exact:true}).click();
+  await expect(page.locator('#amount')).toBeVisible();
+  await page.locator('#backButton').click();
+  await home.locator('.record-more summary').click();
+  await home.getByRole('button',{name:'จดรายการผ่อน'}).click();
+  await expect(page.locator('#installmentBasis')).toBeVisible();
+  await page.locator('#backButton').click();
+  await home.locator('.home-planning summary').first().click();
+  await expect(home.locator('#budgetCard')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+});

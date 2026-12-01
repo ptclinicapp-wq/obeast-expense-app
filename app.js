@@ -2109,7 +2109,7 @@ function historyTransactions() {
 
 function renderHistory() {
   const list = historyTransactions(), primary = primaryUser();
-  const labels = {mine:['รายการของฉัน',`รายการที่กระทบ ${who(primary)} ในช่วงเวลาที่เลือก`],shared:['หารกัน',`รายการร่วม สำรองจ่าย และคืนเงินระหว่าง ${who('Pao')} กับ ${who('Tim')}`],all:['รายการทั้งหมด','ข้อมูลรายรับ รายจ่าย และเงินเก็บของทั้งสองคน']};
+  const labels = {mine:['รายการของฉัน',`รายรับ รายจ่าย และเงินเก็บของ${who(primary)}`],shared:['หารกัน',`รายการร่วม สำรองจ่าย และคืนเงินระหว่าง ${who('Pao')} กับ ${who('Tim')}`],all:['รายการทั้งหมด','ข้อมูลรายรับ รายจ่าย และเงินเก็บของทั้งสองคน']};
   $('historyTitle').textContent = labels[ledgerMode][0]; $('historySubtitle').textContent = labels[ledgerMode][1];
   for (const [mode,id] of [['mine','ledgerMine'],['shared','ledgerShared'],['all','ledgerAll']]) { $(id).classList.toggle('active',ledgerMode === mode); $(id).setAttribute('aria-selected',String(ledgerMode === mode)); }
   $('historyViewToggle').innerHTML = viewToggle('history');
@@ -2813,7 +2813,7 @@ function renderBillSummary() {
     groups.get(unit).push(projectMode ? FinanceCore.sourceTransaction(stored) : stored);
   }
   if (!groups.size) groups.set(project?.currency || 'THB', []);
-  const scope = projectMode ? project.name + ' · ตั้งแต่เริ่มโปรเจกต์' : selectedMonth;
+  const scope = projectMode ? project.name + ' · ตั้งแต่เริ่มโปรเจกต์' : formatMonth(selectedMonth);
   container.innerHTML = [...groups].map(([unit, rows]) => renderBillGroup(scope, unit, rows, container.dataset.person)).join('');
 }
 
@@ -2842,5 +2842,5 @@ function renderBillGroup(scope, unit, rows, person) {
     const key = tx.category || 'ไม่ระบุหมวด';
     categories.set(key, (categories.get(key) || 0) + FinanceCore.toCents(tx.amount));
   }
-  return `<div class="card summary-answer"><small>${esc(scope)} · ${esc(unit)}</small><h2>${esc(heading)}</h2>${rows.length ? advances : ''}${refunds}${missing ? '<p>ยอดคืนและยอดรายคนคิดเฉพาะรายการที่ตรวจสอบแล้ว · รอตรวจสอบ ' + missing + ' รายการ</p>' : ''}</div><div class="card"><h2>แต่ละคนจ่ายอะไรบ้าง</h2><div class="summary-people">${people}</div><h3>${person ? 'บิลของ' + esc(who(person)) : 'บิลทั้งหมด'} · ${visible.length} บิล</h3>${detail || '<p>ยังไม่มีบิล</p>'}</div><details class="card"><summary>รายจ่ายตามหมวด · ${cash(sum(bills, tx => tx.amount))}</summary>${[...categories].map(([k,v]) => '<div class="detail-head"><span>' + esc(k) + '</span><b>' + cash(FinanceCore.fromCents(v)) + '</b></div>').join('')}</details>`;
+  return `<div class="card summary-answer"><small>${esc(scope)} · ${esc(unit)}</small><h2>${esc(heading)}</h2>${rows.length ? advances : ''}${refunds}${missing ? '<p>ยอดคืนและยอดรายคนคิดเฉพาะรายการที่ตรวจสอบแล้ว · รอตรวจสอบ ' + missing + ' รายการ</p>' : ''}</div><div class="card"><h2>แต่ละคนจ่ายอะไรบ้าง</h2><p class="person-hint">แตะชื่อเพื่อดูบิลที่จ่ายหรือมีส่วนแบ่ง</p><div class="summary-people">${people}</div><div class="bill-list-heading"><h3>${person ? 'บิลของ' + esc(who(person)) : 'บิลทั้งหมด'} · ${visible.length} บิล</h3>${person ? `<button class="soft" onclick="filterSummaryPerson('')">ดูทุกบิล</button>` : ''}</div>${detail || '<p>ยังไม่มีบิล</p>'}</div><details class="card"><summary>รายจ่ายตามหมวด · ${cash(sum(bills, tx => tx.amount))}</summary>${[...categories].map(([k,v]) => '<div class="detail-head"><span>' + esc(k) + '</span><b>' + cash(FinanceCore.fromCents(v)) + '</b></div>').join('')}</details>`;
 }

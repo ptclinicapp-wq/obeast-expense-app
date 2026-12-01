@@ -203,3 +203,29 @@ body[data-view=add] .fab{display:none}
 #billSummary .card,#summaryMonthExtras{margin:12px 0;overflow-wrap:anywhere}
 .summary-bill{border-top:1px solid var(--line);padding:10px 0}
 .summary-answer h2{font-size:clamp(1.4rem,5vw,2rem);margin:8px 0}
+
+/* Daily entry and balance checks share the first screen. Planning stays one tap away. */
+#home .entry-launcher {padding:16px;margin-bottom:18px;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:8px}
+.record-expense {min-height:50px;border:0;border-radius:12px;background:#315745;color:#fff;font-weight:750;font-size:1.12rem}
+.record-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.record-actions button {min-height:46px;color:var(--text);background:var(--soft);border-color:transparent}
+.record-more {grid-column:1/-1}
+.record-more summary,.home-planning>summary,#summary details>summary {cursor:pointer;padding:10px 0;font-weight:650}
+.record-more summary {font-size:.9rem}
+.home-overview,.home-planning-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.home-overview,.home-planning,#quickCard,#home #localNotice {margin-top:14px}
+.home-planning-grid {margin-top:12px}
+.home-planning-grid .daily-card {grid-column:auto}
+#home .go-card {box-shadow:none}
+#summary .summary-answer {background:var(--sage2);padding:clamp(18px,4vw,28px)}
+#summary .person-hint {font-size:.9rem;color:var(--muted);margin:0 0 12px}
+.bill-list-heading {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.summary-bill small {display:block;margin:3px 0}
+#transactionForm .amount-field {padding:14px;border-radius:14px;background:var(--soft)}
+#transactionForm .amount-field .moneyinput {background:var(--card)}
+@media(max-width:900px){
+ .home-overview,.home-planning-grid {grid-template-columns:minmax(0,1fr)}
+ #home .entry-launcher {grid-template-columns:1fr}
+ body[data-view=home] .fab {display:none}
+ .record-more summary {min-height:44px}
+}

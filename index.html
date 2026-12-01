@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 <title>Pao & Tim Money</title>
-<link rel="stylesheet" href="./styles.css?v=20261201-summary-20261130-currency-pairs">
+<link rel="stylesheet" href="./styles.css?v=20261201-everyday">
 </head>
 <body>
 <div class="app">
@@ -25,23 +25,15 @@
 <button id="backButton" class="back-btn" onclick="goBack()" type="button" hidden aria-label="กลับไปหน้าก่อนหน้า">‹ กลับ</button>
 
 <section id="home" class="view active">
-<div class="head"><div><p class="eyebrow">PAO & TIM MONEY</p><h1 id="homeTitle" tabindex="-1">ภาพรวมของเปา</h1><p id="monthLabel"></p></div><button class="btn icon-btn" onclick="toggleTheme()" aria-label="สลับธีมมืดและสว่าง">☾</button></div>
-<div id="localNotice" class="notice" hidden><div><b>บันทึกไว้บนเครื่องนี้</b><p>ข้อมูลอยู่ในเบราว์เซอร์นี้เท่านั้น ยังไม่แชร์ไปอีกเครื่อง ควรสำรองข้อมูลไว้เป็นระยะ</p></div><div class="actions"><button class="soft" onclick="backup()">สำรองข้อมูล</button><button class="btn" onclick="dismissLocalNotice()">เข้าใจแล้ว</button></div></div>
+<div class="head"><div><h1 id="homeTitle" tabindex="-1">ภาพรวมของเปา</h1><p id="monthLabel"></p></div><button class="btn icon-btn" onclick="toggleTheme()" aria-label="สลับธีมมืดและสว่าง">☾</button></div>
 <div id="draftNotice" class="notice draft-notice" hidden><div><b>มีรายการที่ยังบันทึกไม่เสร็จ</b><p id="draftDescription"></p></div><button class="soft" onclick="resumeLatestDraft()">ทำต่อ</button></div>
-<article class="card entry-launcher" aria-labelledby="entryLauncherTitle">
- <div class="sect"><div><h2 id="entryLauncherTitle">วันนี้จะบันทึกอะไร?</h2><p class="muted">เลือกประเภท แล้วกรอกเฉพาะสิ่งที่ต้องใช้</p></div></div>
- <div class="entry-widgets">
-  <button class="entry-widget entry-general" onclick="openEntry('expense')"><span class="entry-icon" aria-hidden="true">−</span><span><b>รายจ่ายทั่วไป</b><small>อาหาร เดินทาง ช้อปปิ้ง หรือหารกัน</small></span><span class="entry-arrow" aria-hidden="true">↗</span></button>
-  <button class="entry-widget" onclick="openEntry('installment')"><span class="entry-icon" aria-hidden="true">▤</span><span><b>รายจ่ายผ่อน</b><small>เลือกเดือนเริ่มและจำนวนเดือน</small></span><span class="entry-arrow" aria-hidden="true">↗</span></button>
-  <button class="entry-widget" onclick="openEntry('monthly')"><span class="entry-icon" aria-hidden="true">↻</span><span><b>รายจ่ายประจำเดือน</b><small>ค่าเช่า ค่าเน็ต หรือ Subscription</small></span><span class="entry-arrow" aria-hidden="true">↗</span></button>
- </div>
- <div class="entry-shortcuts">
-  <button class="entry-shortcut" onclick="openEntry('saving')"><span aria-hidden="true">◇</span> เก็บเงิน</button>
-  <button class="entry-shortcut" onclick="openEntry('income')"><span aria-hidden="true">＋</span> รับเงิน</button>
-  <button class="entry-shortcut" onclick="openEntry('monthly-income')"><span aria-hidden="true">↻</span> รายรับประจำ</button>
-  <button class="entry-shortcut" onclick="settleDebt()"><span aria-hidden="true">⇄</span> คืนเงินกัน</button>
- </div>
-</article>
+<section class="card entry-launcher" aria-label="บันทึกรายการ">
+  <button type="button" class="record-expense" onclick="openEntry('expense')"><span aria-hidden="true">＋</span> จดรายจ่าย</button>
+  <div class="record-actions"><button class="btn" onclick="openEntry('income')">รับเงิน</button><button class="btn" onclick="openEntry('saving')">เก็บเงิน</button></div>
+  <details class="record-more"><summary>รายการผ่อน รายการประจำ และคืนเงิน</summary>
+    <div class="record-actions"><button class="btn" onclick="openEntry('installment')">จดรายการผ่อน</button><button class="btn" onclick="openEntry('monthly')">รายจ่ายประจำ</button><button class="btn" onclick="openEntry('monthly-income')">รายรับประจำ</button><button class="btn" onclick="settleDebt()">คืนเงินกัน</button></div>
+  </details>
+</section>
 <div class="period-control"><label for="homePeriod">เดือนที่แสดง</label><input id="homePeriod" class="input" type="month" data-period onchange="setPeriod(this.value)"></div>
 <div class="grid metrics" id="homeMetrics">
  <button class="card go-card" id="availableCard" onclick="show('summary')"><span class="label">เหลือใช้ในเดือนนี้</span><span class="value" id="available">฿0</span></button>
@@ -49,19 +41,7 @@
  <button class="card go-card" onclick="openHistory('expense','mine')"><span class="label" id="expenseLabel">รายจ่ายของเปา</span><span class="value expense" id="expense">฿0</span><small class="muted" id="expenseHint">รวมส่วนของเปาในรายการหาร</small></button>
  <button class="card go-card" onclick="openHistory('saving')"><span class="label">เงินเก็บสุทธิ <span id="rate"></span></span><span class="value saving" id="saving">฿0</span></button>
 </div>
-<div class="grid homegrid">
-  <article class="card daily-card" aria-labelledby="dailyTitle">
-    <div class="sect"><h2 id="dailyTitle">เงินที่ใช้ได้ต่อวัน</h2><span class="status">หลังหักเงินเก็บ</span></div>
-    <b class="value" id="dailyAvailable">฿0</b><p class="muted" id="dailyHint"></p>
-  </article>
- <div class="grid home-primary">
-  <article class="card expand-card" id="budgetCard">
-    <div class="sect"><h2>งบรายจ่าย</h2><button class="soft" onclick="openBudget()">ตั้งงบ</button></div>
-    <div class="detail-head"><b id="budUsed">฿0</b><span class="muted">จาก <span id="budTotal">฿0</span></span></div><div class="progress"><div id="budProg"></div></div><p id="budHint" class="muted"></p>
-    <button class="disclosure" data-disclosure="budgetCard" onclick="toggleCard('budgetCard')" aria-expanded="false" aria-controls="budgetPanel">รายละเอียดตามหมวด <span aria-hidden="true">⌄</span></button>
-    <div class="detail" id="budgetPanel"><div class="mini3"><div><small>ใช้ไป</small><b id="budSpent2"></b></div><div><small>เหลือ</small><b id="budRemain2"></b></div><div><small>หมวดที่เกินงบ</small><b id="budOver2"></b></div></div><div id="budgetDetail"></div></div>
-  </article>
-  <article class="card debt expand-card" id="debtCard">
+<div class="home-overview"><article class="card debt expand-card" id="debtCard">
     <div class="sect"><h2 id="debtTitle">ระหว่างเปา & ติม</h2><span class="status">ยอดสะสมทุกเดือน</span></div>
     <div class="debt-main"><div><span id="debtLabel">ยอดสุทธิ</span><div id="debtAmt" class="value">฿0</div></div><div id="debtActions" class="debt-actions"></div></div><p id="debtDesc" class="muted-white"></p>
     <button class="disclosure" data-disclosure="debtCard" onclick="toggleCard('debtCard')" aria-expanded="false" aria-controls="debtPanel">ดูรายละเอียด / แยกเดือน <span aria-hidden="true">⌄</span></button>
@@ -77,16 +57,24 @@
     </div>
   </article>
   <article class="card"><div class="sect"><h2>รายการล่าสุด</h2><button class="soft" onclick="openHistory('all')">ดูทั้งหมด</button></div><div id="recent"></div></article>
-  <article class="card" id="quickCard"><div class="sect"><div><h2>เพิ่มด่วน</h2><p class="muted">ใช้รายละเอียดเดิม บันทึกวันที่วันนี้</p></div></div><div class="quickrow" id="quick"></div></article>
- </div>
- <div class="grid home-secondary">
+  </div>
+<details class="card home-planning"><summary>งบประมาณ เงินเก็บ และแผนรายเดือน</summary><div class="grid home-planning-grid"><article class="card daily-card" aria-labelledby="dailyTitle">
+    <div class="sect"><h2 id="dailyTitle">เงินที่ใช้ได้ต่อวัน</h2><span class="status">หลังหักเงินเก็บ</span></div>
+    <b class="value" id="dailyAvailable">฿0</b><p class="muted" id="dailyHint"></p>
+  </article>
+ <article class="card expand-card" id="budgetCard">
+    <div class="sect"><h2>งบรายจ่าย</h2><button class="soft" onclick="openBudget()">ตั้งงบ</button></div>
+    <div class="detail-head"><b id="budUsed">฿0</b><span class="muted">จาก <span id="budTotal">฿0</span></span></div><div class="progress"><div id="budProg"></div></div><p id="budHint" class="muted"></p>
+    <button class="disclosure" data-disclosure="budgetCard" onclick="toggleCard('budgetCard')" aria-expanded="false" aria-controls="budgetPanel">รายละเอียดตามหมวด <span aria-hidden="true">⌄</span></button>
+    <div class="detail" id="budgetPanel"><div class="mini3"><div><small>ใช้ไป</small><b id="budSpent2"></b></div><div><small>เหลือ</small><b id="budRemain2"></b></div><div><small>หมวดที่เกินงบ</small><b id="budOver2"></b></div></div><div id="budgetDetail"></div></div>
+  </article>
   <article class="card" id="homeInstallmentsCard"><div class="sect"><h2>รายการผ่อน</h2><button class="soft" onclick="openInstallment()">＋ เพิ่ม</button></div><div id="homeInstallments"></div></article>
   <article class="card" id="homePocketsCard"><div class="sect"><h2>กระเป๋าเงินเก็บ</h2><button class="soft" onclick="openSettingsSection('pocketSettings')">จัดการ</button></div><div class="pocket-grid" id="homePockets"></div></article>
   <article class="card" id="homeRecurringCard"><div class="sect"><h2>รายการประจำ</h2><button class="soft" onclick="openSettingsSection('recList')">จัดการ</button></div><div id="homeRecurring"></div></article>
   <article class="card" id="homeProjectsCard"><div class="sect"><h2>โปรเจกต์ที่กำลังใช้งาน</h2><button class="soft" onclick="show('projects')">ดูทั้งหมด</button></div><div id="homeProjects"></div></article>
-  <article class="card" id="setupCard"><h2>จัดการเงินเพิ่มเติม</h2><p class="muted">เลือกตั้งค่าเมื่อพร้อมใช้งาน</p><div class="setup-actions"><button class="btn" onclick="addPocket()">＋ กระเป๋าเงินเก็บ</button><button class="btn" onclick="openAdd(true)">＋ รายการประจำ</button><button class="btn" onclick="addProject()">＋ โปรเจกต์</button></div></article>
- </div>
-</div>
+  <article class="card" id="setupCard"><h2>จัดการเงินเพิ่มเติม</h2><p class="muted">เลือกตั้งค่าเมื่อพร้อมใช้งาน</p><div class="setup-actions"><button class="btn" onclick="addPocket()">＋ กระเป๋าเงินเก็บ</button><button class="btn" onclick="openAdd(true)">＋ รายการประจำ</button><button class="btn" onclick="addProject()">＋ โปรเจกต์</button></div></article></div></details>
+<article class="card" id="quickCard"><div class="sect"><div><h2>เพิ่มด่วน</h2><p class="muted">ใช้รายละเอียดเดิม บันทึกวันที่วันนี้</p></div></div><div class="quickrow" id="quick"></div></article>
+<div id="localNotice" class="notice" hidden><div><b>บันทึกไว้บนเครื่องนี้</b><p>ข้อมูลอยู่ในเบราว์เซอร์นี้เท่านั้น ยังไม่แชร์ไปอีกเครื่อง ควรสำรองข้อมูลไว้เป็นระยะ</p></div><div class="actions"><button class="soft" onclick="backup()">สำรองข้อมูล</button><button class="btn" onclick="dismissLocalNotice()">เข้าใจแล้ว</button></div></div>
 </section>
 
 <section id="add" class="view">
@@ -104,10 +92,10 @@
   <div class="field full box" id="monthlyBox" hidden><div class="compact-row"><div class="field"><label for="monthlyStart">เดือนที่เริ่ม</label><div class="date-control"><input id="monthlyStart" class="input" type="month"></div></div><div class="field"><label for="monthlyDay">บันทึกทุกวันที่</label><select id="monthlyDay" class="input" data-month-day></select></div></div><p id="monthlyPreview" class="schedule-preview" role="status"></p></div>
   <p id="scheduleHelp" class="field full muted schedule-help" hidden>เปิดเว็บแล้วระบบจะบันทึกรอบที่ถึงกำหนดให้ หากเดือนนั้นไม่มีวันที่เลือก จะใช้วันสุดท้ายของเดือน</p>
   <div class="field full nonSaving"><label id="catLabel">หมวดหมู่</label><input id="cat" type="hidden"><div id="catChoices" class="choices category-picks" role="group" aria-labelledby="catLabel"></div><div id="categorySearchBox" hidden><label class="sr-only" for="categorySearch">ค้นหาหมวดหมู่</label><input id="categorySearch" class="input" type="search" placeholder="ค้นหาหมวดหมู่" oninput="renderCats()"></div></div>
-  <div class="field expOnly"><label id="payerLabel">ใครจ่ายเงินจริง</label><div class="choices" role="group" aria-labelledby="payerLabel"><button class="choice active" data-payer="Pao" type="button" aria-pressed="true">เปา</button><button class="choice" data-payer="Tim" type="button" aria-pressed="false">ติม</button><button class="choice" data-payer="Both" type="button" aria-pressed="false">ช่วยกันจ่าย</button></div></div>
+  <div class="field expOnly"><label id="payerLabel">ใครออกเงินก่อน?</label><div class="choices" role="group" aria-labelledby="payerLabel"><button class="choice active" data-payer="Pao" type="button" aria-pressed="true">เปา</button><button class="choice" data-payer="Tim" type="button" aria-pressed="false">ติม</button><button class="choice" data-payer="Both" type="button" aria-pressed="false">ช่วยกันจ่าย</button></div></div>
   <div class="field expOnly"><label id="ownerLabel">ค่าใช้จ่ายเป็นของใคร</label><div class="choices" role="group" aria-labelledby="ownerLabel"><button class="choice active" data-owner="Pao" type="button" aria-pressed="true">เปา</button><button class="choice" data-owner="Tim" type="button" aria-pressed="false">ติม</button><button class="choice" data-owner="Both" type="button" aria-pressed="false">ทั้งคู่</button></div></div>
   <div class="field full box" id="paidSplitBox" aria-labelledby="paidSplitLabel"><label id="paidSplitLabel">ยอดที่แต่ละคนจ่ายจริง</label><div class="compact-row"><div class="field"><label for="paidPao">เปาจ่าย</label><input id="paidPao" class="input" inputmode="decimal" oninput="syncPaidSplit('paidPao');updateFormSummary()"></div><div class="field"><label for="paidTim">ติมจ่าย</label><input id="paidTim" class="input" inputmode="decimal" oninput="syncPaidSplit('paidTim');updateFormSummary()"></div></div><small class="muted">ยอดรวมต้องเท่ากับจำนวนเงินของบิล</small></div>
-  <div class="field full box" id="splitBox" aria-labelledby="splitLabel"><label id="splitLabel">แบ่งความรับผิดชอบ</label><div class="choices" role="group" aria-labelledby="splitLabel"><button class="choice active" data-split="half" type="button" aria-pressed="true">หารครึ่ง</button><button class="choice" data-split="custom" type="button" aria-pressed="false">จำนวนเงิน</button><button class="choice" data-split="percent" type="button" aria-pressed="false">เปอร์เซ็นต์</button></div><div id="customSplit" class="compact-row" style="display:none"><div class="field"><label for="ps">ส่วนของเปา</label><input id="ps" class="input" inputmode="decimal" oninput="syncCustomSplit('ps');updateFormSummary()"></div><div class="field"><label for="ts">ส่วนของติม</label><input id="ts" class="input" inputmode="decimal" oninput="syncCustomSplit('ts');updateFormSummary()"></div></div><div id="percentSplit" class="compact-row" style="display:none"><div class="field"><label for="paoPercent">เปา (%)</label><input id="paoPercent" class="input" inputmode="decimal" value="50" oninput="syncPercentSplit('paoPercent');updateFormSummary()"></div><div class="field"><label for="timPercent">ติม (%)</label><input id="timPercent" class="input" inputmode="decimal" value="50" oninput="syncPercentSplit('timPercent');updateFormSummary()"></div></div><small id="customSplitHelp" class="muted" hidden>ใส่ยอดของคนใดคนหนึ่ง อีกช่องจะเติมยอดที่เหลือให้</small></div>
+  <div class="field full box" id="splitBox" aria-labelledby="splitLabel"><label id="splitLabel">แบ่งบิลนี้อย่างไร</label><div class="choices" role="group" aria-labelledby="splitLabel"><button class="choice active" data-split="half" type="button" aria-pressed="true">หารครึ่ง</button><button class="choice" data-split="custom" type="button" aria-pressed="false">จำนวนเงิน</button><button class="choice" data-split="percent" type="button" aria-pressed="false">เปอร์เซ็นต์</button></div><div id="customSplit" class="compact-row" style="display:none"><div class="field"><label for="ps">ส่วนของเปา</label><input id="ps" class="input" inputmode="decimal" oninput="syncCustomSplit('ps');updateFormSummary()"></div><div class="field"><label for="ts">ส่วนของติม</label><input id="ts" class="input" inputmode="decimal" oninput="syncCustomSplit('ts');updateFormSummary()"></div></div><div id="percentSplit" class="compact-row" style="display:none"><div class="field"><label for="paoPercent">เปา (%)</label><input id="paoPercent" class="input" inputmode="decimal" value="50" oninput="syncPercentSplit('paoPercent');updateFormSummary()"></div><div class="field"><label for="timPercent">ติม (%)</label><input id="timPercent" class="input" inputmode="decimal" value="50" oninput="syncPercentSplit('timPercent');updateFormSummary()"></div></div><small id="customSplitHelp" class="muted" hidden>ใส่ยอดของคนใดคนหนึ่ง อีกช่องจะเติมยอดที่เหลือให้</small></div>
   <div class="field incOnly" style="display:none"><label id="incOwnerLabel">รายรับของใคร</label><div class="choices" role="group" aria-labelledby="incOwnerLabel"><button class="choice active" data-incowner="Pao" type="button" aria-pressed="true">เปา</button><button class="choice" data-incowner="Tim" type="button" aria-pressed="false">ติม</button><button class="choice" data-incowner="Both" type="button" aria-pressed="false">ทั้งคู่</button></div></div>
   <div class="field full box incOnly" id="incomeSplitBox" style="display:none"><label>แบ่งรายรับของทั้งคู่</label><div class="compact-row"><div class="field"><label for="incomePao">ส่วนของเปา</label><input id="incomePao" class="input" inputmode="decimal" oninput="syncIncomeSplit('incomePao');updateFormSummary()"></div><div class="field"><label for="incomeTim">ส่วนของติม</label><input id="incomeTim" class="input" inputmode="decimal" oninput="syncIncomeSplit('incomeTim');updateFormSummary()"></div></div></div>
   <div class="field full savingOnly" style="display:none"><label id="savingDirectionLabel">ทำรายการเงินเก็บ</label><div class="choices" role="group" aria-labelledby="savingDirectionLabel"><button id="savingIn" class="choice active" type="button" onclick="setSavingDirection('in')" aria-pressed="true">ออมเข้า</button><button id="savingOut" class="choice" type="button" onclick="setSavingDirection('out')" aria-pressed="false">ถอนกลับมาใช้</button></div></div>
@@ -332,5 +320,5 @@
 <div id="txModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="txModalTitle" aria-hidden="true"><div class="modalcard" tabindex="-1"><div class="sect"><h2 id="txModalTitle">รายละเอียดรายการ</h2><button class="btn" onclick="closeModal('txModal')" aria-label="ปิดรายละเอียดรายการ">ปิด</button></div><div id="txDetailContent"></div><div class="actions"><button id="txDeleteButton" class="danger" onclick="deleteTx(detailTxId)">ลบรายการ</button><button id="txEditButton" class="primary" onclick="editFromDetail()">แก้ไขรายการ</button></div></div></div>
 <script src="./vendor/exceljs.min.js?v=4.4.0" defer></script>
 <script src="./finance-core.js?v=20261130-currency-pairs" defer></script>
-<script src="./app.js?v=20261201-summary" defer></script>
+<script src="./app.js?v=20261201-everyday" defer></script>
 </body></html>
