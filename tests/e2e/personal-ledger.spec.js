@@ -80,6 +80,18 @@ test('Excel export contains a readable summary and complete raw data', async ({p
   const bytes = await fs.readFile(await download.path());
   expect(bytes.length).toBeGreaterThan(5_000);
   expect(bytes.subarray(0,2).toString('ascii')).toBe('PK');
+  await page.evaluate(() => show('summary'));
+  const pivotDownload = page.waitForEvent('download');
+  await page.getByRole('button',{name:'ส่งออก Excel ทุกเดือนสำหรับ Pivot'}).click();
+  const file = await fs.readFile(await (await pivotDownload).path());
+  const exported = await page.evaluate(async base64 => {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(Uint8Array.from(atob(base64),c => c.charCodeAt(0)));
+    const raw = wb.getWorksheet('ข้อมูลดิบ'), people = wb.getWorksheet('รายจ่ายรายคน');
+    return {bills:raw.rowCount-1, group:raw.getCell('AH2').value, ids:!!raw.getTable('Transactions'),
+      shares:!!people.getTable('ExpenseShares'), allocated:people.getColumn(10).values.filter(Number.isFinite).reduce((a,b)=>a+b,0)};
+  },file.toString('base64'));
+  expect(exported).toEqual({bills:5,group:'ไม่อยู่ในโปรเจกต์',ids:true,shares:true,allocated:1300});
   expect(await page.evaluate(() => ({summary:totals(),raw:excelRawData()}))).toMatchObject({
     summary:{income:2000,expense:500,saving:100,available:1400},
     raw:{headers:expect.arrayContaining(['วันที่และเวลา','ยอดเต็ม (บาท)','ที่มา','Transaction ID'])}

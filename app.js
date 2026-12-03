@@ -2447,11 +2447,19 @@ function excelRawData() {
     const date = new Date(tx.datetime), source = transactionSource(tx);
     const savingDetail = allocations.map(item => `${who(item.user)} ${Number(item.amount).toFixed(2)} → ${pocketById(item.pocketId)?.name || item.pocketId || 'ไม่ระบุกระเป๋า'}`).join(' | ');
     const pocketOwners = [...new Set(allocations.map(item => pocketById(item.pocketId)?.owner).filter(Boolean))].map(who).join(', ');
-    return [Number.isNaN(date.getTime()) ? tx.datetime : date,monthKey(tx.datetime),typeLabel(tx.type),tx.note || tx.category || typeLabel(tx.type),Number(tx.amount) || 0,tx.category || null,tx.payment || null,shares.Pao,shares.Tim,paid.Pao,paid.Tim,tx.type === 'saving' ? (tx.direction === 'out' ? 'ถอนออก' : 'ออมเข้า') : null,savingDetail || null,pocketOwners || null,projectById(tx.projectId)?.name || null,tx.from ? who(tx.from) : null,tx.to ? who(tx.to) : null,source?.label || 'บันทึกเอง',tx.installmentNumber || null,tx.installmentTotal || null,tx.needsReview ? 'ใช่' : 'ไม่',tx.note || null,tx.id || null,tx.recurringId || null];
+    return [Number.isNaN(date.getTime()) ? tx.datetime : new Date(date.getTime() - date.getTimezoneOffset()*60000),monthKey(tx.datetime),typeLabel(tx.type),tx.note || tx.category || typeLabel(tx.type),Number(tx.amount) || 0,tx.category || null,tx.payment || null,shares.Pao,shares.Tim,paid.Pao,paid.Tim,tx.type === 'saving' ? (tx.direction === 'out' ? 'ถอนออก' : 'ออมเข้า') : null,savingDetail || null,pocketOwners || null,projectById(tx.projectId)?.name || null,tx.from ? who(tx.from) : null,tx.to ? who(tx.to) : null,source?.label || 'บันทึกเอง',tx.installmentNumber || null,tx.installmentTotal || null,tx.needsReview ? 'ใช่' : 'ไม่',tx.note || null,tx.id || null,tx.recurringId || null];
   });
   headers.push('สกุลเงินต้นฉบับ','เรทเป็นบาท','ยอดต้นฉบับ','ส่วนแบ่งต้นฉบับ','ยอดจ่ายต้นฉบับ','สกุลเงินปลายทาง','เรทต้นทางเป็นปลายทาง','ยอดปลายทาง','เรทปลายทางเป็นบาท');
-  const byId = new Map(state.transactions.map(tx => [tx.id,tx]));
-  for (const row of rows) { const tx = byId.get(row[22]); row.push(tx.fx?.currency || 'THB',tx.fx?.exchangeRateToTHB || 1,tx.fx?.amount ?? tx.amount,JSON.stringify(tx.fx?.shares || tx.shares || {}),JSON.stringify(tx.fx?.paid || tx.paid || {}),tx.fx?.targetCurrency || 'THB',tx.fx?.exchangeRateToTarget ?? tx.fx?.exchangeRateToTHB ?? 1,tx.fx?.targetAmount ?? tx.amount,tx.fx?.targetRateToTHB ?? 1); }
+  headers.push('กลุ่มโปรเจกต์','Project ID','ปี ค.ศ.','ไตรมาส');
+  rows.forEach((row,index) => {
+    const tx = state.transactions[index], fx = tx.fx;
+    row.push(fx?.currency || 'THB', fx?.exchangeRateToTHB || 1, fx?.amount ?? tx.amount,
+      JSON.stringify(fx?.shares || tx.shares || {}), JSON.stringify(fx?.paid || tx.paid || {}),
+      fx?.targetCurrency || 'THB', fx?.exchangeRateToTarget ?? fx?.exchangeRateToTHB ?? 1,
+      fx?.targetAmount ?? tx.amount, fx?.targetRateToTHB ?? 1,
+      tx.projectId ? 'อยู่ในโปรเจกต์' : 'ไม่อยู่ในโปรเจกต์', tx.projectId || null,
+      Number(row[1].slice(0,4)), 'Q' + Math.ceil(Number(row[1].slice(5,7))/3));
+  });
   return {headers,rows};
 }
 
@@ -2529,28 +2537,53 @@ function addExcelRawData(workbook) {
     for (const column of ['E','H','I','J','K']) if (typeof sheet.getCell(`${column}${sheetRow}`).value === 'number') sheet.getCell(`${column}${sheetRow}`).numFmt = '"฿"#,##0.00;[Red]-"฿"#,##0.00';
     for (const column of ['S','T']) if (typeof sheet.getCell(`${column}${sheetRow}`).value === 'number') sheet.getCell(`${column}${sheetRow}`).numFmt = '0';
   });
-  sheet.autoFilter = {from:'A1',to:'AG1'};
-  const widths = [20,11,12,28,16,18,20,18,18,19,19,16,38,20,20,16,16,24,10,12,14,30,24,24,16,16,18,28,28,18,22,18,22];
+  if (rows.length) {
+    sheet.addTable({name:'Transactions',ref:'A1',columns:headers.map(name => ({name,filterButton:true})),rows,
+      style:{theme:'TableStyleMedium2',showRowStripes:true}});
+  }
+  const widths = [20,11,12,28,16,18,20,18,18,19,19,16,38,20,20,16,16,24,10,12,14,30,24,24,16,16,18,28,28,18,22,18,22,23,25,12,12];
   widths.forEach((width,index) => { sheet.getColumn(index+1).width = width; });
   sheet.pageSetup = {orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:.2,right:.2,top:.4,bottom:.4,header:.2,footer:.2}};
 }
 
-async function exportXLSX(showSuccess = true) {
-  const button = document.querySelector('[data-export-excel]');
+function addExcelExpenseShares(workbook) {
+  const sheet = workbook.addWorksheet('รายจ่ายรายคน',{views:[{state:'frozen',ySplit:1}]});
+  const headers = ['Transaction ID','เดือน','กลุ่มโปรเจกต์','โปรเจกต์','หมวดหมู่','รายการ','ช่องทางชำระ','รหัสบุคคล','ชื่อ','ส่วนรับผิดชอบ (บาท)','จ่ายจริง (บาท)','ควรตรวจสอบ'];
+  const rows = [];
+  for (const tx of state.transactions) {
+    if (tx.type !== 'expense') continue;
+    const shares = FinanceCore.expenseShares(tx), paid = FinanceCore.expensePaid(tx);
+    for (const user of ['Pao','Tim']) {
+      if (!shares[user] && !paid[user]) continue;
+      rows.push([tx.id,monthKey(tx.datetime),tx.projectId ? 'อยู่ในโปรเจกต์' : 'ไม่อยู่ในโปรเจกต์',
+        projectById(tx.projectId)?.name || tx.projectId || null,tx.category || 'ไม่ระบุหมวด',tx.note || tx.category || 'รายจ่าย',
+        tx.payment || null,user,who(user),shares[user],paid[user],tx.needsReview ? 'ใช่' : 'ไม่']);
+    }
+  }
+  if (rows.length) sheet.addTable({name:'ExpenseShares',ref:'A1',columns:headers.map(name => ({name,filterButton:true})),rows,
+    style:{theme:'TableStyleMedium2',showRowStripes:true}});
+  else styleExcelHeader(sheet.addRow(headers));
+  [25,12,22,24,20,32,20,13,18,24,20,16].forEach((width,i) => { sheet.getColumn(i+1).width = width; });
+  for (const column of [10,11]) sheet.getColumn(column).numFmt = '#,##0.00';
+}
+
+async function exportXLSX(showSuccess = true, trigger) {
+  const button = trigger || document.querySelector('[data-export-excel]');
+  const label = button?.textContent;
   if (!window.ExcelJS) { toastMsg('ยังโหลดตัวสร้างไฟล์ Excel ไม่สำเร็จ กรุณารีเฟรชแล้วลองอีกครั้ง'); return false; }
   if (button) { button.disabled = true; button.textContent = 'กำลังสร้าง…'; }
   try {
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'Pao & Tim Money'; workbook.created = new Date(); workbook.modified = new Date(); workbook.calcProperties.fullCalcOnLoad = true;
-    addExcelSummary(workbook); addExcelRawData(workbook);
+    addExcelSummary(workbook); addExcelRawData(workbook); addExcelExpenseShares(workbook);
     const buffer = await workbook.xlsx.writeBuffer();
     download(buffer,`pao-tim-money-${selectedMonth}.xlsx`,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    if (showSuccess) toastMsg('สร้างไฟล์ Excel แล้ว — มีชีตสรุปและข้อมูลดิบ');
+    if (showSuccess) toastMsg('สร้างไฟล์ Excel แล้ว — มีชีตสรุป ข้อมูลดิบ และรายจ่ายรายคน');
     return true;
   } catch (error) {
     console.error(error); toastMsg('สร้างไฟล์ Excel ไม่สำเร็จ กรุณาลองอีกครั้ง'); return false;
   } finally {
-    if (button) { button.disabled = false; button.textContent = 'ส่งออก Excel'; }
+    if (button) { button.disabled = false; button.textContent = label; }
   }
 }
 
