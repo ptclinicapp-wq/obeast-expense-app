@@ -236,8 +236,15 @@ test('mobile summary explains reimbursements and filters bills by person and pro
     renderAll();
   });
   const summary = page.locator('#billSummary');
-  await expect(summary.locator('h2').first()).toContainText('300.00');
-  await expect(summary.locator('article')).toHaveCount(2);
+  await expect(page.locator('#outsideTotal')).toHaveText('฿300.00');
+  await expect(page.locator('#insideTotal')).toHaveText('฿1,000.00');
+  await expect(summary.locator('article')).toHaveCount(1);
+  await expect(summary).toContainText('รถของติม');
+  await expect(summary).not.toContainText('มื้อเย็นหารครึ่ง');
+  await page.locator('#insideProject').click();
+  await expect(summary).toContainText('มื้อเย็นหารครึ่ง');
+  await expect(summary).not.toContainText('รถของติม');
+  await expect(summary.locator('h2').first()).toContainText('500.00');
   await summary.locator('.summary-people button').first().click();
   await expect(summary.locator('article')).toHaveCount(1);
   await page.locator('#summaryByProject').click();

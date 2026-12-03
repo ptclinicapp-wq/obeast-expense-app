@@ -2238,13 +2238,15 @@ function renderHome() {
 
 function renderSummary() {
   renderBillSummary();
-  const user = primaryUser(), value = totals(), expenses = currentMonthTx().filter(tx => tx.type === 'expense' && FinanceCore.economicShare(tx,user) > 0);
+  const monthRows = monthGroupTransactions();
+  const user = primaryUser(), value = totals(monthRows), expenses = monthRows.filter(tx => tx.type === 'expense' && FinanceCore.economicShare(tx,user) > 0);
+  $('projectChart').closest('.card').hidden = !insideMonthProject();
   $('sInc').textContent = money(value.income); $('sExp').textContent = money(value.expense); $('sSav').textContent = money(value.saving); $('sAvail').textContent = money(value.available); $('sRate').textContent = `อัตราเงินเก็บ ${value.rate.toFixed(1)}%`;
   const categories = {}; expenses.forEach(tx => categories[tx.category] = (categories[tx.category] || 0)+FinanceCore.economicShare(tx,user));
   let max = Math.max(1,...Object.values(categories)); $('catChart').innerHTML = Object.entries(categories).sort((a,b) => b[1]-a[1]).map(([name,amount]) => `<div class="chartrow"><span>${esc(name)}</span><div class="bar"><div style="width:${amount/max*100}%"></div></div><b>${money(amount)}</b></div>`).join('') || '<div class="empty">ยังไม่มีรายจ่ายเดือนนี้</div>';
   const projects = state.projects.map(project => [project.name,projectSpend(project.id,true,user)]).filter(item => item[1] > 0); max = Math.max(1,...projects.map(item => item[1])); $('projectChart').innerHTML = projects.map(([name,amount]) => `<div class="chartrow"><span>${esc(name)}</span><div class="bar"><div style="width:${amount/max*100}%"></div></div><b>${money(amount)}</b></div>`).join('') || '<div class="empty">เดือนนี้ยังไม่มีการใช้จ่ายโปรเจกต์</div>';
   const kinds = {ส่วนตัว:0,'หารกัน':0}; expenses.forEach(tx => { const shares = FinanceCore.expenseShares(tx); kinds[shares.Pao > 0 && shares.Tim > 0 ? 'หารกัน' : 'ส่วนตัว'] += FinanceCore.economicShare(tx,user); }); max = Math.max(1,...Object.values(kinds)); $('ownerChart').innerHTML = Object.entries(kinds).map(([name,amount]) => `<div class="chartrow"><span>${name}</span><div class="bar"><div style="width:${amount/max*100}%"></div></div><b>${money(amount)}</b></div>`).join('');
-  const net = debtFor(); $('sumDebt').innerHTML = net === 0 ? 'ไม่มีใครค้างใคร' : `${net > 0 ? who('Tim')+'ค้าง'+who('Pao') : who('Pao')+'ค้าง'+who('Tim')} <b>${money(Math.abs(net))}</b>`;
+  const net = FinanceCore.debtFor(monthRows.filter(tx => !tx.needsReview)); $('sumDebt').innerHTML = net === 0 ? 'ไม่มีใครค้างใคร' : `${net > 0 ? who('Tim')+'ค้าง'+who('Pao') : who('Pao')+'ค้าง'+who('Tim')} <b>${money(Math.abs(net))}</b>`;
   const pockets = state.pockets.filter(pocket => pocket.owner === user); $('pocketSummary').innerHTML = pockets.map(pocket => `<div class="detail-row"><div class="detail-head"><div><b>${esc(pocket.icon || '💰')} ${esc(pocket.name)}</b><br><small class="muted">เป้าหมาย ${money(pocket.goal)}</small></div><b>${money(pocketBalance(pocket.id))}</b></div></div>`).join('') || `<div class="empty">ยังไม่มีกระเป๋าของ${who(user)}</div>`;
 }
 
@@ -2797,9 +2799,36 @@ function filterSummaryPerson(person) {
   renderBillSummary();
 }
 
+function insideMonthProject() {
+  return $('insideProject').getAttribute('aria-pressed') === 'true';
+}
+
+function monthGroupTransactions() {
+  const inside = insideMonthProject();
+  return currentMonthTx().filter(tx => Boolean(tx.projectId) === inside);
+}
+
+function selectMonthGroup(inside) {
+  $('insideProject').setAttribute('aria-pressed', String(inside));
+  $('outsideProject').setAttribute('aria-pressed', String(!inside));
+  $('billSummary').dataset.person = '';
+  renderSummary();
+}
+
 function renderBillSummary() {
   const projectMode = $('summaryByProject').getAttribute('aria-pressed') === 'true';
   $('summaryMonthField').hidden = projectMode;
+  $('summaryMonthGroups').hidden = projectMode;
+  if (!projectMode) {
+    let inside = 0, outside = 0;
+    for (const tx of currentMonthTx()) {
+      if (tx.type !== 'expense') continue;
+      if (tx.projectId) inside += FinanceCore.toCents(tx.amount);
+      else outside += FinanceCore.toCents(tx.amount);
+    }
+    $('insideTotal').textContent = money(FinanceCore.fromCents(inside));
+    $('outsideTotal').textContent = money(FinanceCore.fromCents(outside));
+  }
   $('summaryProjectField').hidden = !projectMode;
   $('summaryMonthExtras').hidden = projectMode;
   const selector = $('summaryProject'), selected = selector.value;
@@ -2811,7 +2840,7 @@ function renderBillSummary() {
     container.innerHTML = '<div class="card">ยังไม่มีโปรเจกต์ <button class="soft" onclick="show(\'projects\')">ไปหน้าโปรเจกต์</button></div>';
     return;
   }
-  const list = projectMode ? state.transactions.filter(tx => tx.projectId === project.id) : currentMonthTx();
+  const list = projectMode ? state.transactions.filter(tx => tx.projectId === project.id) : monthGroupTransactions();
   const groups = new Map();
   for (const stored of list) {
     if (!['expense','settlement'].includes(stored.type)) continue;
@@ -2820,7 +2849,7 @@ function renderBillSummary() {
     groups.get(unit).push(projectMode ? FinanceCore.sourceTransaction(stored) : stored);
   }
   if (!groups.size) groups.set(project?.currency || 'THB', []);
-  const scope = projectMode ? project.name + ' · ตั้งแต่เริ่มโปรเจกต์' : formatMonth(selectedMonth);
+  const scope = projectMode ? project.name + ' · ตั้งแต่เริ่มโปรเจกต์' : formatMonth(selectedMonth) + ' · ' + (insideMonthProject() ? 'อยู่ในโปรเจกต์' : 'ไม่อยู่ในโปรเจกต์');
   container.innerHTML = [...groups].map(([unit, rows]) => renderBillGroup(scope, unit, rows, container.dataset.person, projectMode)).join('');
 }
 
