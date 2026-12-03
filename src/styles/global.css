@@ -1176,3 +1176,7 @@ a:focus-visible {
   .summary-switch button { flex: 1; }
   .summary-people span, .summary-metrics div { display: grid; }
 }
+
+.project-category summary { cursor: pointer; }
+.project-category small { display: block; font-weight: normal; }
+.project-category .detail-row { display: flex; justify-content: space-between; gap: 12px; overflow-wrap: anywhere; }

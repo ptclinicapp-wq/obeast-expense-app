@@ -177,12 +177,13 @@ export function responsibilityByCategory(
   transactions: TransactionRecord[],
   categories: CategoryRecord[],
 ) {
-  const totals = new Map<string, { categoryId: string; amount: number; pao: number; tim: number; unassigned: number }>();
+  const totals = new Map<string, { categoryId: string; amount: number; pao: number; tim: number; unassigned: number; bills: TransactionRecord[] }>();
 
   for (const transaction of transactions) {
     if (transaction.type !== "expense") continue;
     const categoryId = transaction.categoryId ?? "uncategorized";
-    const row = totals.get(categoryId) ?? { categoryId, amount: 0, pao: 0, tim: 0, unassigned: 0 };
+    const row = totals.get(categoryId) ?? { categoryId, amount: 0, pao: 0, tim: 0, unassigned: 0, bills: [] };
+    row.bills.push(transaction);
     row.amount += transaction.amount;
 
     const shares = expenseShares(transaction);

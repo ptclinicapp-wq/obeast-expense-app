@@ -1,4 +1,5 @@
-﻿import { useState } from "react";
+import { useState } from "react";
+import { ProjectCategories } from "@/components/ProjectCategories";
 import { Link } from "react-router-dom";
 import { useAppData } from "@/db/hooks";
 import { formatDate, monthKey } from "@/domain/dates";
@@ -68,6 +69,7 @@ export function SummaryScreen() {
           {bills.length > incomplete && <p>เปาออกแทนติม {money(balance.timOwesPao)} · ติมออกแทนเปา {money(balance.paoOwesTim)}</p>}
           {incomplete > 0 && <p>ข้อมูลไม่ครบ {incomplete} บิล · ยอดคืนคิดเฉพาะบิลที่ระบุคนจ่ายและส่วนแบ่งครบ</p>}
         </section>
+        {!monthly && <section className="card"><ProjectCategories key={project?.id} categories={categories} currency={currency} /></section>}
         <section className="card">
           <h2>แต่ละคนจ่ายอะไรบ้าง</h2>
           <div className="summary-people">
@@ -88,13 +90,13 @@ export function SummaryScreen() {
           </article>)}
           {!visible.length && <p className="muted">ไม่มีบิลในรายการนี้</p>}
         </section>
-        <details className="card"><summary>รายจ่ายตามหมวด · {money(categories.total)}</summary>
+        {monthly && <details className="card"><summary>รายจ่ายตามหมวด · {money(categories.total)}</summary>
           {categories.rows.map((row) => <div className="summary-bill" key={row.categoryId}>
             <div><strong>{row.category?.name ?? "ไม่ระบุหมวด"}</strong><b>{money(row.amount)}</b></div>
             <p>เปา {money(row.pao)} · ติม {money(row.tim)}{row.unassigned > 0 && " · ยังไม่ระบุ " + money(row.unassigned)}</p>
           </div>)}
           {!categories.rows.length && <p>ยังไม่มีรายจ่าย</p>}
-        </details>
+        </details>}
         {monthly && <>
           <section className="card"><h2>ภาพรวมเดือน{scope}</h2><div className="summary-metrics">
             {metrics.map(([label, amount]) => <div key={label}><span>{label}</span><b>{money(amount)}</b></div>)}

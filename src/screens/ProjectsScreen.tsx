@@ -3,14 +3,16 @@ import { db } from "@/db/db";
 import { deleteProject } from "@/db/projects";
 import { useAppData } from "@/db/hooks";
 import { Modal } from "@/components/Modal";
+import { ProjectCategories } from "@/components/ProjectCategories";
 import { TransactionRow } from "@/components/TransactionRow";
 import { createId, nowIso } from "@/domain/dates";
 import {
-  budgetRows,
+  responsibilityByCategory,
+  transactionsInCurrency,
   calculateCoupleBalance,
   formatMoney,
   pocketBalance,
-  projectSpending,
+
 } from "@/domain/finance";
 import type { Currency, ProjectRecord, ProjectStatus } from "@/types/models";
 
@@ -142,21 +144,16 @@ export function ProjectsScreen() {
             const projectTransactions = data.transactions
               .filter((transaction) => transaction.projectId === project.id)
               .sort((a, b) => b.datetime.localeCompare(a.datetime));
-            const projectExpenses = projectTransactions.filter(
+            const projectExpenses = transactionsInCurrency(projectTransactions, currency).filter(
               (transaction) => transaction.type === "expense",
             );
-            const spending = projectSpending(project.id, data.transactions);
+            const categories = responsibilityByCategory(projectExpenses, data.categories);
+            const spending = categories.total;
 
             const progress = project.budget
               ? Math.min(100, (spending / project.budget) * 100)
               : 0;
             const projectBalance = calculateCoupleBalance(projectExpenses);
-            const categoryRows = budgetRows(
-              "",
-              projectExpenses,
-              [],
-              data.categories,
-            );
             const linkedPockets = data.savingsPockets.filter(
               (pocket) => pocket.linkedProjectId === project.id,
             );
@@ -173,7 +170,7 @@ export function ProjectsScreen() {
                     <h3>
                       {project.icon} {project.name}
                     </h3>
-                    <small className="muted">แตะเพื่อดู Category + Transactions</small>
+                    <small className="muted">แตะเพื่อดูสรุปรายหมวดและรายการ</small>
                   </div>
                   <span className="status">{project.status}</span>
                 </div>
@@ -231,24 +228,7 @@ export function ProjectsScreen() {
                       <span className="muted">ยังไม่มี Pocket ที่เชื่อมกับ Project นี้</span>
                     )}
 
-                    <h4>Breakdown ตาม Category</h4>
-                    {categoryRows.length ? (
-                      categoryRows.map((row) => (
-                        <div className="chartrow" key={row.categoryId}>
-                          <span>{row.category?.name ?? "ไม่ระบุหมวด"}</span>
-                          <div className="bar">
-                            <div
-                              style={{
-                                width: `${spending ? (row.actual / spending) * 100 : 0}%`,
-                              }}
-                            />
-                          </div>
-                          <b>{money(row.actual)}</b>
-                        </div>
-                      ))
-                    ) : (
-                      <span className="muted">ยังไม่มีรายจ่ายใน Project นี้</span>
-                    )}
+                    <ProjectCategories categories={categories} currency={currency} />
 
                     <h4>Pao/Tim Settlement</h4>
                     <div className="mini3">
