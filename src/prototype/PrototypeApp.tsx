@@ -4,6 +4,7 @@ import { cancelPayment, cents, debt, emptyStore, filterEntries, isCalendarDate, 
 import './prototype.css';
 import { db } from '../db/db';
 import { readPublishedSnapshot } from './publishedStorage';
+import { projectPublishedLedger, type PublishedLedger } from './legacyProjection';
 import { mapLegacy } from './migrate';
 import type { AppData } from '../types/models';
 
@@ -60,7 +61,8 @@ function Modal({ title, subtitle, children, onClose, wide = false }: { title: st
 
 export default function PrototypeApp() {
   const publishedPreview = window.location.pathname.includes('/krapao-preview');
-  const [preview] = useState(() => {
+  const [fromFile, setFromFile] = useState(false);
+  const [preview, setPreview] = useState(() => {
     if (!publishedPreview) return null;
     try {
       const snapshot = readPublishedSnapshot(localStorage);
@@ -69,14 +71,24 @@ export default function PrototypeApp() {
   });
   const [initial] = useState(() => publishedPreview ? null : load());
   if (publishedPreview) {
-    if (!preview?.store) return <main className="kr-empty" role="alert"><h1>ยังแสดงข้อมูลไม่ได้</h1><p>{preview?.error}</p><p>ข้อมูลเดิมยังอยู่ กรุณาตรวจสอบในแอปเดิม</p></main>;
-    return <Ledger initial={preview.store} readOnly />;
+    if (!preview?.store) return <main className="kr-empty"><h1>เปิดข้อมูลจากแอปเดิม</h1><p role="status">{preview?.error}</p><p>หากใช้แอปเดิมจากไอคอนบนหน้าจอ ให้เข้าแอปเดิม เลือก ตั้งค่า → สำรองข้อมูล แล้วเลือกไฟล์ JSON ที่นี่</p><label className="kr-button kr-primary">เลือกไฟล์สำรอง<input type="file" accept=".json,application/json" style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }} onChange={async e => {
+      const input = e.currentTarget;
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        const source = JSON.parse(await file.text()) as PublishedLedger;
+        setFromFile(true);
+        setPreview({ store: projectPublishedLedger(source), error: '' });
+      } catch (error) { setPreview({ store: null, error: error instanceof Error ? error.message : 'อ่านไฟล์สำรองไม่ได้' }); }
+      input.value = '';
+    }} /></label><p>ไฟล์ใช้แสดงข้อมูลชั่วคราว ไม่แก้ไขข้อมูลเดิม หากข้อมูลเปลี่ยนให้สำรองและเลือกไฟล์ใหม่</p></main>;
+    return <Ledger initial={preview.store} readOnly fromFile={fromFile} />;
   }
   if (!initial) return <main className="kr-empty" role="alert"><h1>ไม่สามารถเปิดข้อมูลได้</h1><p>ข้อมูลที่บันทึกไว้อ่านไม่ได้หรือเบราว์เซอร์ไม่อนุญาตให้เข้าถึง ข้อมูลเดิมจะไม่ถูกเขียนทับ กรุณาตรวจสอบการตั้งค่าเบราว์เซอร์และสำรองข้อมูลก่อนดำเนินการต่อ</p></main>;
   return <Ledger initial={initial} />;
 }
 
-function Ledger({ initial, readOnly = false }: { initial: Store; readOnly?: boolean }) {
+function Ledger({ initial, readOnly = false, fromFile = false }: { initial: Store; readOnly?: boolean; fromFile?: boolean }) {
   const [store, setStoreState] = useState<Store>(initial);
   const setStore: typeof setStoreState = update => { if (!readOnly) setStoreState(update); };
   const [page, setPage] = useState<Page>('overview');
@@ -238,7 +250,7 @@ function Ledger({ initial, readOnly = false }: { initial: Store; readOnly?: bool
   return <div className="kr-app">
     <aside className="kr-sidebar"><a href={window.location.pathname} className="kr-brand" aria-label="กระเป๋าเรา หน้าภาพรวม"><span className="kr-brand-mark"><Icon name="wallet" size={26}/><i/></span><span><strong>กระเป๋าเรา<span className="kr-brand-dot">.</span></strong><small>เรื่องเงินของเรา</small></span></a><p className="kr-nav-label">พื้นที่ของเรา</p><nav aria-label="เมนูหลัก">{navigation.map(n => <button key={n.page} className={page === n.page ? 'active' : ''} onClick={() => navigate(n.page)} aria-current={page === n.page ? 'page' : undefined}><Icon name={n.icon}/><span>{n.label}</span>{n.page === 'shared' && balance.net !== 0 && <span className="kr-nav-dot"/>}</button>)}</nav><div className="kr-sidebar-bottom"><div className="kr-sidebar-note"><Icon name="leaf" size={24}/><p>เงินเป็นเรื่องของตัวเลข<br/><strong>แต่ความสุขเป็นเรื่องของเรา</strong></p><small>ค่อย ๆ เก็บ ค่อย ๆ เติบโต</small></div><button className={`kr-settings-nav ${page === 'categories' ? 'active' : ''}`} onClick={() => navigate('categories')}><Icon name="settings"/>จัดการหมวดหมู่</button><div className="kr-sidebar-profile"><span className="kr-avatar kr-pao">ป</span><span><strong>เปา & ติม</strong><small>กระเป๋าเล็ก ๆ ของเราสองคน</small></span><Icon name="heart" size={17}/></div></div></aside>
     <div className="kr-main"><header className="kr-topbar"><div className="kr-topbar-breadcrumb"><span className="kr-mobile-brand"><Icon name="wallet"/> กระเป๋าเรา</span><span className="kr-desktop-breadcrumb">พื้นที่ของเรา <Icon name="chevron" size={13}/> <strong>{navigation.find(n => n.page === page)?.label || 'หมวดหมู่'}</strong></span></div><div className="kr-topbar-right"><button className="kr-button kr-primary kr-desktop-add" onClick={() => addEntry()}><Icon name="plus" size={17}/>เพิ่มรายการ</button><span className="kr-avatar kr-pao" title="กระเป๋าของเปา">ป</span></div></header>
-      <main className="kr-content" id="kr-main-content">{readOnly && <div className="kr-info" role="status">????????????????????????? ? ?????????????? ?????????????????</div>}{!readOnly && window.location.pathname.startsWith('/obeast-expense-app/') && <div className="kr-info"><span>ข้อมูลจากเว็บเดิมยังอยู่แยกจากหน้านี้และยังไม่ย้ายอัตโนมัติ · <a href="/obeast-expense-app/legacy/">เปิดเว็บเดิมและข้อมูลเดิม</a></span></div>}{storageError && <div className="kr-error" role="alert">บันทึกลงเครื่องไม่ได้ ข้อมูลที่เพิ่มอาจหายเมื่อปิดหน้า กรุณาอนุญาตพื้นที่เก็บข้อมูลของเบราว์เซอร์</div>}
+      <main className="kr-content" id="kr-main-content">{readOnly && <div className="kr-info" role="status">{fromFile ? '???????????????????????????? ? ????????????????????????????????????????' : '????????????????????????? ? ?????????????? ?????????????????'}</div>}{!readOnly && window.location.pathname.startsWith('/obeast-expense-app/') && <div className="kr-info"><span>ข้อมูลจากเว็บเดิมยังอยู่แยกจากหน้านี้และยังไม่ย้ายอัตโนมัติ · <a href="/obeast-expense-app/legacy/">เปิดเว็บเดิมและข้อมูลเดิม</a></span></div>}{storageError && <div className="kr-error" role="alert">บันทึกลงเครื่องไม่ได้ ข้อมูลที่เพิ่มอาจหายเมื่อปิดหน้า กรุณาอนุญาตพื้นที่เก็บข้อมูลของเบราว์เซอร์</div>}
         {detail ? <DetailView item={detail}/> : <>{page === 'overview' && <Overview/>}
         {page === 'history' && <><PageHeading title="รายการย้อนหลัง" text="ทุกรายการของเปาและติม ค้นหาได้ในที่เดียว"/><section className="kr-card"><div className="kr-history-filters"><label className="kr-search"><Icon name="search"/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="ค้นหาชื่อรายการ หมวดหมู่ หรือหมายเหตุ" aria-label="ค้นหารายการ"/></label><label><span>เดือน</span><select aria-label="เดือน" value={historyMonth} onChange={e => setHistoryMonth(e.target.value)}><option value="all">ทุกเดือน</option>{monthOptions.map(m => <option key={m} value={m}>{monthName(m)}</option>)}</select></label><label><span>คนจ่าย / เจ้าของ</span><select value={person} onChange={e => setPerson(e.target.value)}><option value="all">ทุกคน</option><option value="pao">เปา</option><option value="tim">ติม</option><option value="shared">รายการร่วม</option></select></label><label><span>โปรเจกต์</span><select value={project} onChange={e => setProject(e.target.value)}><option value="all">ทุกโปรเจกต์</option><option value="">รายการทั่วไป</option>{store.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label></div><div className="kr-section-head kr-space-top"><div className="kr-tabs" role="group" aria-label="ประเภทรายการ">{[['all','ทั้งหมด'],['expense','รายจ่าย'],['income','รายรับ']].map(([id,label]) => <button key={id} className={historyType === id ? 'active' : ''} aria-pressed={historyType === id} onClick={() => setHistoryType(id)}>{label}</button>)}</div><span className="kr-small">{filtered.length} รายการ</span></div>{filtered.length ? <TransactionList entries={filtered}/> : <Empty title="ไม่พบรายการในช่วงนี้" text="ลองเปลี่ยนคำค้นหาหรือตัวกรอง หรือเริ่มจดรายการใหม่" action="เพิ่มรายการ" onClick={() => addEntry()}/>}</section><p className="kr-page-note"><Icon name="info" size={16}/>ยอดบนรายการเป็นยอดเต็มของบิล · แตะรายการเพื่อดูส่วนที่แต่ละคนรับผิดชอบ</p></>}
         {page === 'shared' && <Shared/>}
