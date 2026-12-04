@@ -63,7 +63,8 @@ jobs:
           npm run build -- --base=/obeast-expense-app/
       - name: Publish new site and retain the previous version
         run: |
-          cp -r krapao-preview-src/dist/. _site/
+          cp index.html app.js finance-core.js styles.css _site/
+          cp -r vendor _site/
           mkdir -p _site/krapao-preview
           cp -r krapao-preview-src/dist/. _site/krapao-preview/
       - name: Check out read-only ledger preview
