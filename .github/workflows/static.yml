@@ -50,6 +50,19 @@ jobs:
           mkdir _site
           cp index.html app.js finance-core.js styles.css _site/
           cp -r vendor _site/
+      - name: Check out Krapao preview
+        uses: actions/checkout@v4
+        with:
+          ref: preview/krapao-interactive
+          path: krapao-preview-src
+      - name: Build Krapao preview
+        working-directory: krapao-preview-src
+        run: |
+          npm ci
+          npm test
+          npm run build -- --base=/obeast-expense-app/krapao-preview/
+      - name: Add preview alongside the existing site
+        run: cp -r krapao-preview-src/dist _site/krapao-preview
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact
