@@ -69,7 +69,7 @@ jobs:
       - name: Check out read-only ledger preview
         uses: actions/checkout@v4
         with:
-          ref: feature/jpy-project-default
+          ref: ebec15b7e7a44a3f6586778cf7a3e299e953f2b6
           path: ledger-preview-src
       - name: Build read-only ledger preview
         working-directory: ledger-preview-src
