@@ -66,6 +66,19 @@ jobs:
           cp -r krapao-preview-src/dist/. _site/
           mkdir -p _site/krapao-preview
           cp -r krapao-preview-src/dist/. _site/krapao-preview/
+      - name: Check out read-only ledger preview
+        uses: actions/checkout@v4
+        with:
+          ref: feature/jpy-project-default
+          path: ledger-preview-src
+      - name: Build read-only ledger preview
+        working-directory: ledger-preview-src
+        run: |
+          npm ci
+          npm test
+          npm run build -- --base=/obeast-expense-app/krapao-preview/
+      - name: Publish read-only ledger preview
+        run: cp -r ledger-preview-src/dist/. _site/krapao-preview/
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact
