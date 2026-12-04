@@ -1,9 +1,9 @@
 export type Person = 'pao' | 'tim';
-export type Entry = { id: string; type: 'expense' | 'income'; amount: number; title: string; category: string; date: string; account: string; note: string; person: Person; shared: boolean; paoShare: number; project: string };
+export type Entry = { id: string; type: 'expense' | 'income'; amount: number; title: string; category: string; date: string; account: string; note: string; person: Person; shared: boolean; paoShare: number; project: string; paidPao?: number };
 export type Settlement = { id: string; from: Person; amount: number; date: string; project: string; transferId?: string };
 export type Category = { id: string; name: string; icon: string; type: 'expense' | 'income'; hidden: boolean };
 export type Goal = { id: string; name: string; target: number; opening: number; icon: string; archived?: boolean };
-export type Deposit = { id: string; goalId: string; amount: number; date: string };
+export type Deposit = { id: string; goalId: string; amount: number; date: string; person?: Person };
 export type Project = { id: string; name: string; budget: number; icon: string; archived?: boolean };
 export type Store = { version: 1; entries: Entry[]; settlements: Settlement[]; categories: Category[]; goals: Goal[]; deposits: Deposit[]; projects: Project[] };
 export const names = { pao: 'เปา', tim: 'ติม' };
@@ -33,7 +33,7 @@ export function debt(entries: Entry[], settlements: Settlement[], project = 'all
   let gross = 0, paid = 0;
   for (const entry of entries) {
     if (entry.type !== 'expense' || !entry.shared || (project !== 'all' && entry.project !== project)) continue;
-    gross += entry.person === 'pao' ? cents(entry.amount) - cents(entry.paoShare) : -cents(entry.paoShare);
+    gross += (entry.paidPao === undefined ? entry.person === 'pao' ? cents(entry.amount) : 0 : cents(entry.paidPao)) - cents(entry.paoShare);
   }
   for (const item of settlements) {
     if (project !== 'all' && item.project !== project) continue;
@@ -43,9 +43,9 @@ export function debt(entries: Entry[], settlements: Settlement[], project = 'all
 }
 export function personalSummary(store: Store, month: string) {
   const entries = store.entries.filter(e => e.date.startsWith(month));
-  const income = entries.filter(e => e.type === 'income' && e.person === 'pao').reduce((sum, e) => sum + cents(e.amount), 0);
+  const income = entries.filter(e => e.type === 'income').reduce((sum, e) => sum + (e.shared ? cents(e.paoShare) : e.person === 'pao' ? cents(e.amount) : 0), 0);
   const expense = entries.filter(e => e.type === 'expense').reduce((sum, e) => sum + (e.shared ? cents(e.paoShare) : e.person === 'pao' ? cents(e.amount) : 0), 0);
-  const saving = store.deposits.filter(d => d.date.startsWith(month)).reduce((sum, d) => sum + cents(d.amount), 0);
+  const saving = store.deposits.filter(d => d.date.startsWith(month) && (d.person ?? 'pao') === 'pao').reduce((sum, d) => sum + cents(d.amount), 0);
   return { income: income / 100, expense: expense / 100, saving: saving / 100, available: (income - expense - saving) / 100 };
 }
 
