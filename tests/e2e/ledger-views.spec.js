@@ -19,6 +19,31 @@ async function seed(page) {
   });
 }
 
+test('mobile navigation retains saved project currency and exposes settings and entry',async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await seed(page);
+  await page.evaluate(() => {
+    state.projects.push({id:'trip-jpy',name:'ทริปข้ามปี',status:'Active',budget:0,currency:'JPY',exchangeRateToTHB:.25});
+    state.transactions.push(cleanTx({...FinanceCore.convertTransaction({id:'jpy-bill',type:'expense',amount:1000,shares:{Pao:500,Tim:500},paid:{Pao:1000,Tim:0},category:'อาหาร',projectId:'trip-jpy',datetime:'2025-12-01T05:00:00Z'},'JPY',.25)}));
+    save(); show('home');
+  });
+  const before = await page.evaluate(() => localStorage.getItem(KEY));
+  await page.reload();
+  expect(await page.evaluate(() => localStorage.getItem(KEY))).toBe(before);
+  await page.locator('.bottom [data-view="summary"]').click();
+  await page.locator('#summaryByProject').click();
+  await page.locator('#summaryProject').selectOption('trip-jpy');
+  await expect(page.locator('#billSummary')).toContainText('JPY');
+  await expect(page.locator('#billSummary')).toContainText('1,000');
+  await page.locator('.bottom-add').click();
+  await expect(page.locator('#addSheet')).toBeVisible();
+  await page.locator('#addSheet .actions button').click();
+  await page.locator('.bottom [data-view="home"]').click();
+  await page.getByRole('button',{name:'ตั้งค่า',exact:true}).click();
+  await expect(page.locator('#backupSettings')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+});
+
 test('project periods are independent; both layouts reconcile gross and personal amounts',async ({page}) => {
   await seed(page);
   const project = page.locator('#project_trip');

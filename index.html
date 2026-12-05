@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 <title>Pao & Tim Money</title>
-<link rel="stylesheet" href="./styles.css?v=20261201-ledger">
+<link rel="stylesheet" href="./styles.css?v=20261205-krapao-refresh">
 </head>
 <body>
 <div class="app">
@@ -25,7 +25,7 @@
 <button id="backButton" class="back-btn" onclick="goBack()" type="button" hidden aria-label="กลับไปหน้าก่อนหน้า">‹ กลับ</button>
 
 <section id="home" class="view active">
-<div class="head"><div><h1 id="homeTitle" tabindex="-1">บัญชีของเปา</h1><p id="monthLabel"></p></div><button class="btn icon-btn" onclick="toggleTheme()" aria-label="สลับธีมมืดและสว่าง">☾</button></div>
+<div class="head"><div><h1 id="homeTitle" tabindex="-1">บัญชีของเปา</h1><p id="monthLabel"></p></div><button class="btn icon-btn" onclick="show('settings')" aria-label="ตั้งค่า">⚙</button></div>
 <div id="draftNotice" class="notice draft-notice" hidden><div><b>มีรายการที่ยังบันทึกไม่เสร็จ</b><p id="draftDescription"></p></div><button class="soft" onclick="resumeLatestDraft()">ทำต่อ</button></div>
 <section class="account-month" aria-label="ยอดประจำเดือน"><div class="period-control"><label for="homePeriod">เดือนที่แสดง</label><input id="homePeriod" class="input" type="month" data-period onchange="setPeriod(this.value)"></div>
 <div class="grid metrics" id="homeMetrics">
@@ -171,7 +171,7 @@
 
 </div></main></div>
 <button class="fab" id="fab" type="button" aria-label="Quick Add เพิ่มรายการ กดเพื่อเพิ่ม ลากเพื่อย้าย หรือใช้ปุ่มลูกศรเพื่อย้าย" title="กดเพื่อเพิ่มรายการ · ลากเพื่อย้าย"><span aria-hidden="true">+</span></button>
-<nav class="bottom" aria-label="เมนูหลักบนมือถือ"><button data-view="home" class="active" aria-current="page"><span class="nav-ico">⌂</span><span class="nav-label">หน้าหลัก</span></button><button data-view="history"><span class="nav-ico">≡</span><span class="nav-label">รายการ</span></button><button data-view="summary"><span class="nav-ico">◔</span><span class="nav-label">สรุป</span></button><button data-view="projects"><span class="nav-ico">▣</span><span class="nav-label">โปรเจกต์</span></button><button data-view="settings"><span class="nav-ico">⚙</span><span class="nav-label">ตั้งค่า</span></button></nav>
+<nav class="bottom" aria-label="เมนูหลักบนมือถือ"><button data-view="home" class="active" aria-current="page"><span class="nav-ico">⌂</span><span class="nav-label">สรุป</span></button><button data-view="history"><span class="nav-ico">≡</span><span class="nav-label">รายการ</span></button><button type="button" class="bottom-add" onclick="openAddSheet()"><span class="nav-ico">＋</span><span class="nav-label">จดใหม่</span></button><button data-view="summary"><span class="nav-ico">⇄</span><span class="nav-label">ยอดหาร</span></button><button data-view="projects"><span class="nav-ico">▣</span><span class="nav-label">โปรเจกต์</span></button></nav>
 <div class="mobile-add-dock"><button class="primary" onclick="openAddSheet()">＋ เพิ่มรายการ</button></div>
 <div id="addSheet" class="modal add-sheet" role="dialog" aria-modal="true" aria-labelledby="addSheetTitle" aria-hidden="true" onclick="if(event.target===this)closeAddSheet()">
   <div class="modalcard" tabindex="-1">

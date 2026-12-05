@@ -305,3 +305,18 @@ body {font-family:"Leelawadee UI","Thonburi","Noto Sans Thai","Segoe UI",sans-se
   #home .entry-launcher {grid-template-columns:1fr}
   #homeMetrics {grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* Krapao Rao mobile refresh; existing ledger and currency logic stay intact. */
+:root {--bg:#f3f7f6;--card:#fff;--soft:#edf5f2;--text:#21363b;--muted:#647a7b;--line:#dce9e5;--sage:#246c76;--sage2:#e0f1e9;--debt:#245f70;--income:#438468;--saving:#31798a;--shadow:0 8px 24px #174a4f0d;--cover:#225f70;--cover-ink:#f5ffff;--cover-rule:#82b9ba;--rule:#c9ded9}
+[data-theme=dark] {--bg:#142124;--card:#203135;--soft:#293e40;--text:#edf6f4;--muted:#afc4c1;--line:#38504e;--sage:#94cecc;--sage2:#304c48;--debt:#28545d;--cover:#214b57;--cover-ink:#efffff;--cover-rule:#53818a;--rule:#476660}
+.card,.modalcard,.filter-panel {border-radius:20px}
+.account-month {border:0;border-radius:22px}
+#homeMetrics .go-card:first-child {grid-column:auto;border:0}
+#homeMetrics #availableCard {grid-column:1/-1;grid-row:1;padding:14px 0;border-bottom:1px solid var(--cover-rule)}
+#homeMetrics #availableCard .value {font-size:clamp(1.9rem,6vw,3rem)}
+#homeMetrics.privacy-on .go-card:first-child {grid-column:1/-1}
+@media(max-width:900px){
+ .bottom .bottom-add {color:var(--sage);font-weight:800}
+ .bottom .bottom-add .nav-ico {display:grid;place-items:center;margin:-22px auto 1px;width:52px;height:52px;border-radius:17px;background:var(--cover);color:var(--cover-ink);font-size:30px;box-shadow:var(--shadow)}
+ .mobile-add-dock {display:none}
+}
